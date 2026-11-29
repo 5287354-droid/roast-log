@@ -246,6 +246,7 @@ for (const type of ['drum', 'tenami']) {
     await page.fill('#suGreen', '200'); await page.click('[data-action="to-roast"]');
     await page.waitForSelector('[data-view="roast"]:not([hidden])');
     // draft に保存される
+    await waitFor(() => page.evaluate(() => !!localStorage.getItem('roastlog.draft')), '下書きの保存');
     assert.deepEqual(await page.evaluate(() => JSON.parse(localStorage.getItem('roastlog.draft')).overlay), ['r1', 'r3']);
     assert.equal(await page.isVisible('#ovDiff'), false, '投入前は差を出さない');
     // 自動投入 → 時間が進む
@@ -270,7 +271,9 @@ for (const type of ['drum', 'tenami']) {
     assert.ok(px > 200, `重ねる線のピクセル ${px}`);
     await page.screenshot({ path: path.join(shots, `roasting-overlay-${type}.png`), fullPage: true });
     // 再読み込み → 続ける → 重ね表示が残る
+    const pre = await page.evaluate(() => ({ ls: !!localStorage.getItem('roastlog.draft'), st: window.__roastlog.S.draft && window.__roastlog.S.draft.status, v: window.__roastlog.S.view }));
     await page.reload(); await page.waitForFunction(() => document.querySelector('#modeChip')?.textContent !== '読み込み中');
+    assert.ok(await page.evaluate(() => !!window.__roastlog.S.draft), 'リロード後も下書きがある（前: ' + JSON.stringify(pre) + '）');
     assert.deepEqual(await page.evaluate(() => window.__roastlog.S.draft.overlay), ['r1', 'r3'], 'draft の選択が残る');
     await page.click('[data-action="resume"]'); await page.waitForSelector('[data-view="roast"]:not([hidden])');
     await run(page, 3000);
