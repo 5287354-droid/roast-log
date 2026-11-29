@@ -8,7 +8,7 @@ int HubCore::liveCount() {
   return n;
 }
 
-bool HubCore::onConnect(uint32_t id) {
+bool HubCore::onConnect(uint32_t id, bool writable) {
   bool ok = false;
   lock_.enter();
   int live = 0, freeIx = -1;
@@ -16,7 +16,7 @@ bool HubCore::onConnect(uint32_t id) {
     if (t_[i].st == NEW_ || t_[i].st == OPEN_) live++;
     if (t_[i].st == FREE && freeIx < 0) freeIx = i;
   }
-  if (live < MAX_WS_CLIENTS && freeIx >= 0) { t_[freeIx].st = NEW_; t_[freeIx].id = id; ok = true; }
+  if (live < MAX_WS_CLIENTS && freeIx >= 0) { t_[freeIx].st = NEW_; t_[freeIx].id = id; t_[freeIx].writable = writable; ok = true; }
   lock_.exit();
   return ok;
 }
@@ -55,12 +55,12 @@ void HubCore::loop(uint32_t now, ProtocolEngine& eng, Sink& sink, HubTransport& 
     if (gone) eng.onClose(id);
   }
   for (int i = 0; i < TABLE; i++) {
-    bool opened = false; uint32_t id = 0;
+    bool opened = false, wr = true; uint32_t id = 0;
     lock_.enter();
-    if (t_[i].st == NEW_) { opened = true; id = t_[i].id; t_[i].st = OPEN_; }
+    if (t_[i].st == NEW_) { opened = true; id = t_[i].id; wr = t_[i].writable; t_[i].st = OPEN_; }
     lock_.exit();
     if (!opened) continue;
-    if (!eng.onOpen(id, now)) {
+    if (!eng.onOpen(id, now, wr)) {
       tr.close(id);
       lock_.enter(); if (t_[i].st == OPEN_ && t_[i].id == id) t_[i].st = GONE; lock_.exit();
     }

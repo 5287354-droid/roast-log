@@ -129,6 +129,17 @@ void test_double_disconnect() {
   f.connect(2); f.loop(); TEST_ASSERT_TRUE(f.eng.hasClient(2));
 }
 
+// Origin の無い接続（writable=false）は engine まで読み取り専用として届く
+void test_readonly_flag_reaches_engine() {
+  Fix f; f.hub.onConnect(1, false); f.hub.onConnect(2, true); f.loop();
+  f.data(1, "{\"type\":\"setcfg\",\"id\":\"a\",\"baseRev\":1,\"channels\":[{\"idx\":0,\"offset\":3}]}");
+  f.data(2, "{\"type\":\"setcfg\",\"id\":\"b\",\"baseRev\":1,\"channels\":[{\"idx\":0,\"offset\":3}]}");
+  f.loop();
+  int forb = 0, okc = 0;
+  for (auto& o : f.sink.log) { JsonDocument d; deserializeJson(d, o.text); if (d["type"] == "ack") { if (o.id == 1 && d["err"] == "forbidden") forb++; if (o.id == 2 && d["ok"].as<bool>()) okc++; } }
+  TEST_ASSERT_EQUAL(1, forb); TEST_ASSERT_EQUAL(1, okc);
+}
+
 void setUp() {}
 void tearDown() {}
 int main() {
@@ -136,6 +147,6 @@ int main() {
   RUN_TEST(test_max_four_clients_counted_without_ws_count); RUN_TEST(test_connect_then_hi_gets_hello);
   RUN_TEST(test_msg_queue_overflow_does_not_break_slots); RUN_TEST(test_sweep_removes_slot_without_close_event);
   RUN_TEST(test_sweep_removes_orphan_engine_slot); RUN_TEST(test_connect_and_disconnect_before_loop);
-  RUN_TEST(test_engine_full_closes_transport); RUN_TEST(test_double_disconnect);
+  RUN_TEST(test_engine_full_closes_transport); RUN_TEST(test_double_disconnect); RUN_TEST(test_readonly_flag_reaches_engine);
   return UNITY_END();
 }

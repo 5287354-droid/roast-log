@@ -309,6 +309,27 @@ void test_setcfg_partial_ack_cfg_broadcast() {
   TEST_ASSERT_TRUE(f.eng.takeCfgChanged()); TEST_ASSERT_FALSE(f.eng.takeCfgChanged());
   TEST_ASSERT_EQUAL(15, f.cfg.ch[0].off10); TEST_ASSERT_EQUAL(2, (int)f.cfg.rev);
 }
+// Origin の無い接続は読み取り専用（SOFT_V3 8.3-2）: setcfg / identify は ack err "forbidden"、設定は変わらず、読み取り（ping）は通る
+void test_readonly_client_forbidden() {
+  Fix f; f.eng.onOpen(1, 0, false); f.eng.onOpen(2, 0, true);
+  f.msg(1, "{\"type\":\"hi\",\"app\":\"a\",\"ver\":\"1\",\"bootId\":null,\"lastSeq\":null}"); f.sink.clear();
+  uint32_t rev0 = f.cfg.rev; int16_t off0 = f.cfg.ch[0].off10;
+  f.msg(1, "{\"type\":\"setcfg\",\"id\":\"x\",\"baseRev\":1,\"channels\":[{\"idx\":0,\"offset\":9}]}");
+  f.msg(1, "{\"type\":\"identify\",\"id\":\"y\"}");
+  f.msg(1, "{\"type\":\"ping\",\"id\":\"z\",\"t\":5}");
+  TEST_ASSERT_EQUAL(3, (int)f.sink.log.size());
+  JsonDocument a = parse(f.sink.log[0].text), b = parse(f.sink.log[1].text), p = parse(f.sink.log[2].text);
+  TEST_ASSERT_EQUAL_STRING("ack", a["type"]); TEST_ASSERT_FALSE(a["ok"].as<bool>()); TEST_ASSERT_EQUAL_STRING("forbidden", a["err"]);
+  TEST_ASSERT_EQUAL_STRING("forbidden", b["err"]);
+  TEST_ASSERT_EQUAL_STRING("pong", p["type"]);
+  TEST_ASSERT_EQUAL(rev0, f.cfg.rev); TEST_ASSERT_EQUAL(off0, f.cfg.ch[0].off10);
+  TEST_ASSERT_FALSE(f.eng.takeIdentify()); TEST_ASSERT_FALSE(f.eng.takeCfgChanged());
+  // 書ける接続は今までどおり
+  f.sink.clear();
+  f.msg(2, "{\"type\":\"setcfg\",\"id\":\"w\",\"baseRev\":1,\"channels\":[{\"idx\":0,\"offset\":1.5}]}");
+  JsonDocument w = parse(f.sink.log[0].text); TEST_ASSERT_TRUE(w["ok"].as<bool>());
+}
+
 void test_setcfg_stale_rev() {
   Fix f; f.feed(1); f.eng.onOpen(1, 0);
   f.msg(1, "{\"type\":\"hi\",\"app\":\"a\",\"ver\":\"1\",\"bootId\":null,\"lastSeq\":null}");
@@ -451,6 +472,6 @@ int main() {
   RUN_TEST(test_bf_req); RUN_TEST(test_bf_req_chunks_of_bf_max); RUN_TEST(test_bf_waits_for_empty_queue); RUN_TEST(test_old_lastseq_bounded_per_pump); RUN_TEST(test_hi_after_delayed_hello_keeps_order); RUN_TEST(test_ping_pong_echo);
   RUN_TEST(test_setcfg_partial_ack_cfg_broadcast); RUN_TEST(test_setcfg_stale_rev);
   RUN_TEST(test_setcfg_errors_leave_cfg); RUN_TEST(test_setcfg_amp_unsupported_on_max31855); RUN_TEST(test_identify_unknown_and_garbage); RUN_TEST(test_st_to_ready_only);
-  RUN_TEST(test_setcfg_no_change_keeps_rev); RUN_TEST(test_setcfg_saves_before_ack); RUN_TEST(test_st_has_heapmax);
+  RUN_TEST(test_readonly_client_forbidden); RUN_TEST(test_setcfg_no_change_keeps_rev); RUN_TEST(test_setcfg_saves_before_ack); RUN_TEST(test_st_has_heapmax);
   return UNITY_END();
 }

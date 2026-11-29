@@ -2,6 +2,8 @@
 // プロトコル適合試験（SPEC 2章）。sim サーバにも実機にも同じ試験を通す。
 //   node tools/test/proto/conformance.mjs --url ws://localhost:8787/ws [--skip-reboot] [--http http://localhost:8787]
 // sim サーバ（/api/sim/reboot がある）なら reboot 試験も行う。実機では自動でスキップする。
+import http from 'node:http';
+import net from 'node:net';
 import WebSocket from 'ws';
 import { validateWs } from '../lib/schemas.mjs';
 
@@ -13,11 +15,13 @@ const HTTP = opt('--http', URL_WS.replace(/^ws/, 'http').replace(/\/ws$/, ''));
 
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 
+// 接続には、機器自身のページと同じ Origin を付ける（ブラウザのアプリと同じ。Origin の無い接続は読み取り専用: SOFT_V3 8.3）
+const SELF_ORIGIN = 'http://' + new URL(URL_WS).host;
 class Conn {
-  constructor(url) { this.url = url; this.log = []; this.closed = false; this.waiters = []; }
+  constructor(url, headers = { Origin: SELF_ORIGIN }) { this.url = url; this.headers = headers; this.log = []; this.closed = false; this.waiters = []; }
   open(timeout = 5000) {
     return new Promise((resolve, reject) => {
-      const ws = (this.ws = new WebSocket(this.url));
+      const ws = (this.ws = new WebSocket(this.url, { headers: this.headers }));
       const to = setTimeout(() => { ws.terminate(); reject(new Error('接続タイムアウト')); }, timeout);
       ws.on('open', () => { clearTimeout(to); resolve(this); });
       ws.on('error', e => { clearTimeout(to); reject(e); });
@@ -41,6 +45,26 @@ class Conn {
     }
   }
   close() { try { this.ws.close(); } catch {} }
+}
+
+// Host を好きな値にして GET する（fetch は Host を変えられないので node:http を使う）
+function getWithHost(pathname, host) {
+  const u = new URL(HTTP);
+  return new Promise((resolve, reject) => {
+    const req = http.request({ hostname: u.hostname, port: u.port || 80, path: pathname, method: 'GET', headers: { Host: host }, agent: false }, res => {
+      let b = ''; res.on('data', d => { b += d; }); res.on('end', () => resolve({ status: res.statusCode, body: b }));
+    });
+    req.on('error', reject); req.end();
+  });
+}
+// 接続できなければ「断られた」。ステータスを返す
+function tryWs(headers) {
+  return new Promise(resolve => {
+    const ws = new WebSocket(URL_WS, { headers });
+    ws.on('open', () => { resolve({ opened: true, ws }); });
+    ws.on('unexpected-response', (_req, res) => { resolve({ opened: false, status: res.statusCode }); res.resume(); });
+    ws.on('error', () => resolve({ opened: false, status: 0 }));
+  });
 }
 
 let n = 0, failed = 0;
@@ -281,7 +305,83 @@ const mustValid = m => { const e = validateWs(m); assert(e.length === 0, `schema
     } finally { B.close(); }
   });
 
-  // ---------- 6. reboot（sim のみ） ----------
+  // ---------- 6. セキュリティ（SOFT_V3 8.3: Host の許可リスト、WS の Origin、Origin 無しは読み取り専用）----------
+  await test('Host: 許可リストの Host（大文字・ポート付きを含む）の /api/info は 200、よその Host は 403（DNS リバインディング対策）', async () => {
+    const ok1 = await getWithHost('/api/info', new URL(HTTP).host);
+    assert(ok1.status === 200, `自分の Host で ${ok1.status}`);
+    const ok2 = await getWithHost('/api/info', 'Roast.Local:80');
+    assert(ok2.status === 200, `Roast.Local:80 で ${ok2.status}`);
+    for (const h of ['evil.example', 'evil.example:80', 'roast.local.evil.example', '192.168.9.9.evil.example']) {
+      const r = await getWithHost('/api/info', h);
+      assert(r.status === 403, `Host "${h}" が ${r.status}（403 のはず）`);
+    }
+  });
+  await test('Host: Host ヘッダが無い（HTTP/1.0）要求は 403', async () => {
+    const u = new URL(HTTP);
+    const body = await new Promise((resolve, reject) => {
+      const sock = net.connect(+(u.port || 80), u.hostname, () => sock.write('GET /api/info HTTP/1.0\r\n\r\n'));
+      let b = ''; sock.on('data', d => { b += d; }); sock.on('end', () => resolve(b)); sock.on('error', reject); setTimeout(() => { sock.destroy(); resolve(b); }, 2000);
+    });
+    assert(/^HTTP\/1\.[01] 403/.test(body), `Host 無しで ${body.split('\r\n')[0]}`);
+  });
+  await test('Host: /api/diag も同じ検査。許可された Host なら必要な項目が揃い、パスワードは含まれない', async () => {
+    const bad = await getWithHost('/api/diag', 'evil.example');
+    assert(bad.status === 403, `よその Host で ${bad.status}`);
+    const r = await getWithHost('/api/diag', new URL(HTTP).host);
+    assert(r.status === 200, `/api/diag が ${r.status}`);
+    const d = JSON.parse(r.body);
+    for (const k of ['fw', 'model', 'id', 'uptime', 'resetReason', 'bootCount', 'heap', 'heapMax', 'rssi', 'mode', 'ip', 'host', 'cfg', 'lastEvents']) assert(k in d, `diag に ${k} が無い`);
+    assert(Array.isArray(d.lastEvents), 'lastEvents は配列');
+    assert(!/pass|"pw"/i.test(Object.keys(d).join(',')) && !/"(wifi|ap)[A-Za-z.]*[Pp]ass/.test(r.body), 'パスワードを含んでいる');
+  });
+  await test('WS: Host がよそなら接続を断る（403）', async () => {
+    const r = await tryWs({ Host: 'evil.example', Origin: SELF_ORIGIN });
+    if (r.opened) r.ws.terminate();
+    assert(!r.opened, 'よその Host で接続できてしまった');
+  });
+  await test('WS: よその Origin（http://evil.example / https / null）は接続を断る', async () => {
+    for (const o of ['http://evil.example', 'https://claude.ai', 'null', SELF_ORIGIN + '.evil.example']) {
+      const r = await tryWs({ Origin: o });
+      if (r.opened) r.ws.terminate();
+      assert(!r.opened, `Origin ${o} で接続できてしまった`);
+    }
+  });
+  await test('WS: 自分の Origin（大文字・ポート付きを含む）は接続でき、setcfg も通る', async () => {
+    const C = await new Conn(URL_WS, { Origin: SELF_ORIGIN.toUpperCase().replace('HTTP://', 'http://') }).open();
+    try {
+      C.send({ type: 'hi', app: 'roastlog', ver: 'conformance-origin', bootId: null, lastSeq: null });
+      const h = (await C.waitFor(x => x.type === 'hello', 3000, 0, 'hello')).m;
+      C.send({ type: 'setcfg', id: 'o1', baseRev: h.cfg.rev, channels: [{ idx: 0, offset: h.cfg.channels[0].offset }] });
+      const { m } = await C.waitFor(x => x.type === 'ack' && x.id === 'o1', 2000, 0, 'ack');
+      assert(m.ok === true, `ack ${JSON.stringify(m)}`);
+    } finally { C.close(); }
+  });
+  await test('WS: Origin の無い接続は読み取り専用（hello・s・ping は通り、setcfg と identify は ack{ok:false, err:"forbidden"} で何も変えない）', async () => {
+    const C = await new Conn(URL_WS, {}).open();
+    try {
+      C.send({ type: 'hi', app: 'artisan', ver: 'conformance-ro', bootId: null, lastSeq: null });
+      const h = (await C.waitFor(x => x.type === 'hello', 3000, 0, 'hello')).m;
+      await C.waitFor(x => x.type === 's', sec(4) + 1500, 0, 's');
+      C.send({ type: 'setcfg', id: 'f1', baseRev: h.cfg.rev, channels: [{ idx: 0, name: 'forbidden-test', offset: 9 }] });
+      const a1 = (await C.waitFor(x => x.type === 'ack' && x.id === 'f1', 2000, 0, 'ack')).m;
+      assert(a1.ok === false && a1.err === 'forbidden', `setcfg の ack ${JSON.stringify(a1)}`);
+      mustValid(a1);
+      C.send({ type: 'identify', id: 'f2' });
+      const a2 = (await C.waitFor(x => x.type === 'ack' && x.id === 'f2', 2000, 0, 'ack')).m;
+      assert(a2.ok === false && a2.err === 'forbidden', `identify の ack ${JSON.stringify(a2)}`);
+      C.send({ type: 'ping', id: 'f3', t: 1 });
+      await C.waitFor(x => x.type === 'pong' && x.id === 'f3', 2000, 0, 'pong');
+      // 設定は変わっていない（書ける接続 A の cfg で確かめる）
+      const k0 = A.log.length;
+      const R = await new Conn(URL_WS).open(); R.send({ type: 'hi', app: 'roastlog', ver: 'conformance-ro2', bootId: null, lastSeq: null });
+      const h2 = (await R.waitFor(x => x.type === 'hello', 3000, 0, 'hello')).m; R.close();
+      assert(h2.cfg.rev === h.cfg.rev, `rev が変わった ${h.cfg.rev} -> ${h2.cfg.rev}`);
+      assert(h2.cfg.channels[0].name !== 'forbidden-test' && h2.cfg.channels[0].offset === h.cfg.channels[0].offset, '設定が変わった');
+      assert(!A.log.slice(k0).some(x => x.type === 'cfg'), 'cfg が配られた');
+    } finally { C.close(); }
+  });
+
+  // ---------- 7. reboot（sim のみ） ----------
   const hasSim = !SKIP_REBOOT && await fetch(HTTP + '/api/info').then(r => r.json()).then(j => j.sim === true).catch(() => false);
   if (!hasSim) skip('reboot で bootId が変わり、古い lastSeq では bf が来ない', SKIP_REBOOT ? '--skip-reboot' : '実機（/api/sim が無い）');
   else await test('reboot で bootId が変わり seq が巻き戻り、古い lastSeq では bf が来ない', async () => {

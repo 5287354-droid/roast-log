@@ -50,6 +50,26 @@ export function parseArgs(argv) {
   return a;
 }
 
+// ---- Host / Origin の許可リスト（SOFT_V3 8.3。ファームの firmware/src/net/HostGuard.h と同じ規則）
+// 許可する Host: roast.local / roast / 192.168.4.1 / localhost / IPv4 の数字だけの名前（シミュレーターは自分の IP を知らないので。
+// IP の数字そのものは DNS リバインディングに使えない）。ポート付き・大文字・末尾のドットも許す。Origin は "http://" + 許可する Host
+export function hostOnly(h) {
+  let x = String(h ?? '').toLowerCase();
+  const c = x.lastIndexOf(':');
+  if (c >= 0) { const port = x.slice(c + 1); if (!/^\d{1,5}$/.test(port)) return ''; x = x.slice(0, c); }
+  if (x.endsWith('.')) x = x.slice(0, -1);
+  return /^[a-z0-9.-]{1,253}$/.test(x) ? x : '';
+}
+export function hostAllowed(h) {
+  const x = hostOnly(h);
+  if (!x) return false;
+  return ['roast.local', 'roast', '192.168.4.1', 'localhost'].includes(x) || /^(\d{1,3}\.){3}\d{1,3}$/.test(x);
+}
+export function originAllowed(o) {
+  const m = /^http:\/\/([^/@]+)$/i.exec(String(o ?? ''));
+  return !!m && hostAllowed(m[1]);
+}
+
 const hex8 = () => Math.floor(Math.random() * 0x100000000).toString(16).padStart(8, '0');
 const DEFAULT_CFG = amp => ({
   channels: [
@@ -181,6 +201,7 @@ export function startServer(opts = {}) {
     try { m = JSON.parse(raw.toString()); } catch { return; }
     if (!m || typeof m.type !== 'string') return;
     const ack = (ok, err, extra) => { if (m.id !== undefined) sendTo(c.ws, ok ? { type: 'ack', id: m.id, ok: true, ...(extra || {}) } : { type: 'ack', id: m.id, ok: false, err, ...(extra || {}) }); };
+    if ((m.type === 'setcfg' || m.type === 'identify') && c.ro) { ack(false, 'forbidden'); return; }   // Origin の無い接続は読み取り専用（ファームと同じ）
     switch (m.type) {
       case 'hi': {
         clearTimeout(c.helloTimer);
@@ -223,12 +244,15 @@ export function startServer(opts = {}) {
   };
   const server = http.createServer((req, res) => {
     const url = new URL(req.url, 'http://x');
+    if (url.pathname.startsWith('/api/') && !hostAllowed(req.headers.host)) { res.writeHead(403, { 'content-type': 'application/json' }); res.end('{"ok":false,"err":"bad_host"}'); return; }   // DNS リバインディング対策（ファームと同じ）
     if (url.pathname === '/' || url.pathname === '/index.html') {
       fs.readFile(appFile(), (err, buf) => {
         if (err) { res.writeHead(500); res.end('no app'); return; }
         res.writeHead(200, { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-cache' });
         res.end(buf);
       });
+    } else if (url.pathname === '/api/diag') {
+      json(res, 200, { fw: FW, model: 'RL-SIM', id: deviceId, uptime: Math.floor(process.uptime()), resetReason: 'poweron', bootCount: 1, heap: 150000, heapMax: 110592, rssi: 0, mode: 'sta', ip: '127.0.0.1', host: 'roast.local', cfg: { rev, channels: cfg.channels, amp: cfg.amp }, lastEvents: [{ boot: 1, up: 0, ev: 'boot', arg: 1, count: 1 }], sim: true });
     } else if (url.pathname === '/api/info') {
       json(res, 200, { proto: 1, fw: FW, model: 'RL-SIM', amp: o.amp, id: deviceId, bootId, mode: 'sta', ip: '127.0.0.1', host: req.headers.host || 'localhost', sim: true, ota: false });
     } else if (url.pathname === '/api/sim/truth') {
@@ -276,10 +300,13 @@ export function startServer(opts = {}) {
   server.on('upgrade', (req, socket, head) => {
     const p = new URL(req.url, 'http://x').pathname;
     if (p !== '/ws' || virtualSec < refuseUntil || clients.size >= 4) { socket.destroy(); return; }
+    if (!hostAllowed(req.headers.host) || (req.headers.origin !== undefined && !originAllowed(req.headers.origin))) {
+      socket.end('HTTP/1.1 403 Forbidden\r\nContent-Length: 0\r\nConnection: close\r\n\r\n'); return;
+    }
     wss.handleUpgrade(req, socket, head, ws => wss.emit('connection', ws, req));
   });
-  wss.on('connection', ws => {
-    const c = { ws, ready: false, helloTimer: null };
+  wss.on('connection', (ws, req) => {
+    const c = { ws, ready: false, helloTimer: null, ro: !req.headers.origin };   // Origin の無い接続は読み取り専用
     clients.add(c);
     // hi が無くても 1 秒（実時間）後に hello を送る
     c.helloTimer = setTimeout(() => { if (!c.ready) { sendTo(ws, helloMsg()); c.ready = true; } }, 1000);

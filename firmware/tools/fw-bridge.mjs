@@ -23,12 +23,19 @@ const hex8 = () => Math.floor(Math.random() * 0x100000000).toString(16).padStart
 
 let proc = null, bootId = null, down = false, timer = null, nextId = 1;
 const clients = new Map(); // id -> ws
+const chk = new Map(); let chkN = 1;   // Host / Origin の判定を、ファームの C++（HostGuard.h）に聞く
+// localhost は橋の機器 IP（127.0.0.1）に読み替えてから聞く（試験のための橋の都合）
+const ask = (kind, v) => new Promise(res => { const n = chkN++; chk.set(n, res); write(`chk ${n} ${kind} ${String(v).replace(/\blocalhost\b/gi, '127.0.0.1').replace(/\s/g, ' ')}`); });
+const hostOk = h => (h === undefined || h === '' ? Promise.resolve(false) : ask('host', h));
+const originOk = o => ask('origin', o);
 
 function boot() {
   bootId = hex8();
   proc = spawn(BIN, [bootId, String(SPEED), String(1000 + Math.floor(Math.random() * 5000)), AMP], { stdio: ['pipe', 'pipe', 'inherit'] });
   const rl = readline.createInterface({ input: proc.stdout });
   rl.on('line', line => {
+    const k = /^chk (\d+) ([01])$/.exec(line);
+    if (k) { const f = chk.get(+k[1]); if (f) { chk.delete(+k[1]); f(k[2] === '1'); } return; }
     const m = /^(send|close) (\d+)(?: (.*))?$/.exec(line);
     if (!m) return;
     const ws = clients.get(+m[2]);
@@ -50,20 +57,26 @@ function reboot() {
   setTimeout(() => { boot(); down = false; }, 3000 / SPEED);   // 3 秒（デバイス時間）起動中
 }
 
-const server = http.createServer((req, res) => {
+const server = http.createServer(async (req, res) => {
   const url = new URL(req.url, 'http://x');
+  if (url.pathname.startsWith('/api/') && !(await hostOk(req.headers.host))) { res.writeHead(403, { 'content-type': 'application/json' }); res.end('{"ok":false,"err":"bad_host"}'); return; }
   const json = o => { res.writeHead(200, { 'content-type': 'application/json; charset=utf-8', 'access-control-allow-origin': '*' }); res.end(JSON.stringify(o)); };
   if (url.pathname === '/api/info') json({ proto: 1, fw: '0.1.0-native', model: 'RL-HOST', amp: AMP, id: 'b0b0b0', bootId, mode: 'sta', ip: '127.0.0.1', host: req.headers.host || '', ota: false, sim: true });
+  else if (url.pathname === '/api/diag') json({ fw: '0.1.0-native', model: 'RL-HOST', id: 'b0b0b0', uptime: 0, resetReason: 'poweron', bootCount: 1, heap: 150000, heapMax: 110592, rssi: 0, mode: 'sta', ip: '127.0.0.1', host: 'roast.local', cfg: {}, lastEvents: [], sim: true });   // 橋には NVS も出来事の記録も無い（形だけ）
   else if (url.pathname === '/api/sim/reboot') { reboot(); json({ ok: true }); }
   else { res.writeHead(404); res.end('not found'); }
 });
 const wss = new WebSocketServer({ noServer: true });
-server.on('upgrade', (req, socket, head) => {
+server.on('upgrade', async (req, socket, head) => {
   if (new URL(req.url, 'http://x').pathname !== '/ws' || down) { socket.destroy(); return; }
+  const hasOrigin = req.headers.origin !== undefined;
+  if (!(await hostOk(req.headers.host)) || (hasOrigin && !(await originOk(req.headers.origin)))) {
+    socket.end('HTTP/1.1 403 Forbidden\r\nContent-Length: 0\r\nConnection: close\r\n\r\n'); return;
+  }
   wss.handleUpgrade(req, socket, head, ws => {
     const id = nextId++;
     clients.set(id, ws);
-    write(`open ${id}`);
+    write(hasOrigin ? `open ${id}` : `open ${id} ro`);   // Origin の無い接続は読み取り専用
     ws.on('message', d => write(`msg ${id} ${d.toString().replace(/\n/g, ' ')}`));
     ws.on('close', () => { if (clients.delete(id)) write(`close ${id}`); });
     ws.on('error', () => {});

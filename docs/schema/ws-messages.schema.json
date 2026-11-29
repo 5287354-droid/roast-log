@@ -117,7 +117,7 @@
         "type": { "const": "ack" },
         "id": { "type": "string" },
         "ok": { "type": "boolean" },
-        "err": { "enum": ["stale", "unsupported", "bad_channel", "bad_value", "bad_range", "busy", "storage", "unknown_type"], "description": "stale=baseRev が古い（rev を付ける） / unsupported=MAX31855 で amp を変えようとした / bad_channel / bad_value / bad_range=bf_req の範囲が不正 / busy=bf_req の待ち行列が満杯 / storage=NVS に保存できず設定を元に戻した（ファームのみ） / unknown_type" },
+        "err": { "enum": ["stale", "unsupported", "bad_channel", "bad_value", "bad_range", "busy", "storage", "forbidden", "unknown_type"], "description": "stale=baseRev が古い（rev を付ける） / unsupported=MAX31855 で amp を変えようとした / bad_channel / bad_value / bad_range=bf_req の範囲が不正 / busy=bf_req の待ち行列が満杯 / storage=NVS に保存できず設定を元に戻した（ファームのみ） / forbidden=Origin の無い接続は読み取り専用（setcfg・identify を断る。SOFT_V3 8.3） / unknown_type" },
         "rev": { "type": "integer", "minimum": 0 }
       }
     },

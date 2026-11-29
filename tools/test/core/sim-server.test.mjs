@@ -13,7 +13,7 @@ const SPEED = 100; // 1 サンプル = 10ms
 
 function connect(url, hi) {
   return new Promise((resolve, reject) => {
-    const ws = new WebSocket(url);
+    const ws = new WebSocket(url, { headers: { Origin: 'http://' + new URL(url).host } })   /* Origin の無い接続は読み取り専用（SOFT_V3 8.3）。アプリと同じ Origin を付ける */;
     const c = { ws, log: [], closed: false };
     ws.on('message', d => c.log.push(JSON.parse(d.toString())));
     ws.on('close', () => { c.closed = true; });

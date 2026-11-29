@@ -157,9 +157,9 @@ int ProtocolEngine::clientIds(uint32_t* out, int max) const {
 }
 int ProtocolEngine::clientCount() const { int n = 0; for (auto& c : cl_) if (c.used) n++; return n; }
 
-bool ProtocolEngine::onOpen(uint32_t id, uint32_t nowMs) {
+bool ProtocolEngine::onOpen(uint32_t id, uint32_t nowMs, bool writable) {
   if (find(id)) return true;
-  for (auto& c : cl_) if (!c.used) { c = Client(); c.used = true; c.id = id; c.openMs = nowMs; return true; }
+  for (auto& c : cl_) if (!c.used) { c = Client(); c.used = true; c.id = id; c.openMs = nowMs; c.readOnly = !writable; return true; }
   return false;
 }
 void ProtocolEngine::onClose(uint32_t id) { if (Client* c = find(id)) *c = Client(); }
@@ -283,6 +283,8 @@ void ProtocolEngine::onMessage(uint32_t id, const char* data, size_t len, uint32
     uint32_t sq = ring_.seq();
     const Sample* l = sq ? ring_.get(sq) : nullptr;
     sink.send(id, wsp::encPong(idp, t, l ? l->ms : nowMs));
+  } else if ((type == "setcfg" || type == "identify") && c->readOnly) {
+    ack(false, "forbidden");   // Origin の無い接続は読み取り専用（SOFT_V3 8.3）
   } else if (type == "setcfg") {
     DeviceConfig before = cfg_;
     bool changed = false;

@@ -477,7 +477,7 @@ TcDriver* makeDriver(uint8_t idx);  // ビルドフラグ -DTC_DRIVER_MAX31856 /
 - AP: SSID `RoastLog-XXXX`（MAC の下位 4 桁）、WPA2、既定パスワードは機器ごとに作る 8 桁（ラベルに印刷。NVS に保存）、IP 192.168.4.1。
   `DNSServer` は **`roast.local` と `roast` にだけ** 192.168.4.1 を返し、それ以外はエラーを返します（全ドメインに応答すると iOS のキャプティブポータル用ミニブラウザが開き、localStorage が保持されないため）。
 - 焙煎中の扱いは 2.7 のとおりです（AP_STA を併用する）。
-- ボタン 5 秒長押しで STA 情報を消して再起動します（AP で起動）。
+- ボタン 10 秒長押し（速い点滅から 3 秒以内に離す）で「初期設定モード」（AP）に入ります。保存済みの STA 情報は消しません（9.9）。
 - LED: 速い点滅 = STA 接続中、ゆっくり点滅 = AP、点灯 = STA 接続済み、2 回点滅の繰り返し = 熱電対の故障あり、identify = 3 秒高速点滅。
 - HTTP エンドポイント（ESPAsyncWebServer）:
   - `GET /` → LittleFS の `/index.html.gz`（`Content-Encoding: gzip`、`Cache-Control: no-cache`、`ETag: <FW_BUILD>-<fs hash>`）。ファイルが無ければ `/wifi` へ。
@@ -689,3 +689,10 @@ TcDriver* makeDriver(uint8_t idx);  // ビルドフラグ -DTC_DRIVER_MAX31856 /
 **ユーザーに確認中**: 試作の予算（約3.5〜6万円）、ジャックの見本の購入、JLCPCB の注文、K6 署名鍵の保管、K7 データ提供の送り先、K12 独自ドメイン。
 **資料の食い違いの修正**: D2 は「MAX31855 が標準」に改める。6.5 の OTA の記述は SOFT_V3 4章で置き換える。
 - **2026-11-29 追記: 専用基板 rev.1 はユーザー判断でペンディング（費用が合わないため）**。PCB_SPEC は資料として残す。再開するときは、安いジャックの調査と、モジュールを挿すだけの安いキャリア基板（部品実装なし）を先に比べる
+
+### 9.9 ファームの実装（SOFT_V3 の K5・F6〜F10、2026-11-29、工兵二番隊）
+- **ボタン**（7.4）: 起動後に 1 秒離されているのを見るまで無視。20ms ごとに読み 3 回一致で確定。短押し（50ms〜5 秒）は今までどおり 60 秒の /api/wifi 受付。10 秒で LED が速い点滅、3 秒以内に離すと「初期設定モード」に入る（再起動せず AP だけにする。保存済みの Wi-Fi は消さない。10 分何もなければ前の Wi-Fi にもどる）。13 秒を過ぎて離す・15 秒を超えて押されっぱなしは何もせず、出来事に残す
+- **/api/wifi は試してから保存**（F9）: 200 `{ok:true,state:"trying"}` を返したあと、機器が STA で試す（20 秒。パスワード違いは早く確定）。`GET /api/prov` → `{state:"trying"|"ok"|"fail", err?:"bad_password"|"not_found"|"timeout", ip?, host?}`。成功したときだけ保存し、新しい IP を返す（F10）。失敗しても前の設定は残る。`ap_sta` の間は 403（F7-3）。成功後、AP は約 5 分残してから止める
+- **Host / Origin**（8.3 の 1・2）: `/api/*` と `/ws` は Host が許可リスト外なら 403。`/ws` は Origin があって許可外なら 403。Origin の無い WS は読み取り専用で、`setcfg`・`identify` は `ack{ok:false, err:"forbidden"}`（ws-messages.schema.json の err に追加）
+- **診断**（7.1 の一部）: `GET /api/diag`、出来事は NVS に最大 32 件の輪。実装していない項目: build, hw, serial, channel, tcFaultCounts, wsDropped, otaState（OTA・製造の工程が無いため）
+- **F6**: 「焙煎中」をアプリから WS で知らせる仕組みはまだ無い。`WifiManager::busy()` は「WS のクライアントがいる間は忙しい」とし、STA のつなぎ直し・AP 併用の切り替えに使う。アプリが焙煎中を伝える WS メッセージを決めたら `setBusyRoasting()` に接続する

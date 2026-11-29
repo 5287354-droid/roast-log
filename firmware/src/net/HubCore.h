@@ -43,7 +43,7 @@ class HubCore {
   ~HubCore() { delete[] q_; }
 
   // ---- AsyncTCP のタスクから（短く、ブロックしない）
-  bool onConnect(uint32_t id);       // false = 受け付けない（呼び出し側で閉じる）
+  bool onConnect(uint32_t id, bool writable = true);       // false = 受け付けない（呼び出し側で閉じる）
   void onDisconnect(uint32_t id);
   bool onData(uint32_t id, const uint8_t* d, size_t n);   // false = 捨てた
   int liveCount();                   // 自前で数えた接続数（NEW + OPEN）
@@ -55,7 +55,7 @@ class HubCore {
 
  private:
   enum St : uint8_t { FREE = 0, NEW_, OPEN_, GONE };
-  struct Slot { St st; uint32_t id; };
+  struct Slot { St st; uint32_t id; bool writable; };
   struct Ev { uint16_t len; uint32_t id; char data[MSG_MAX]; };
   void sweep(ProtocolEngine& eng, HubTransport& tr);
   Slot t_[TABLE] = {};

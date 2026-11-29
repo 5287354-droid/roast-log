@@ -32,8 +32,21 @@
 // Wi-Fi
 #define STA_CONNECT_TIMEOUT_MS 20000
 #define AP_FALLBACK_NO_CLIENT_MS 30000
-#define BUTTON_LONG_PRESS_MS 5000
-#define BUTTON_SHORT_MIN_MS 50          // これ未満はチャタリングとみなす
+// ボタン（SOFT_V3 7.4 / K5）
+#define BUTTON_SAMPLE_MS 20             // 20ms ごとに読み、3 回続けて同じなら確定
+#define BUTTON_CONFIRM_N 3
+#define BUTTON_BOOT_RELEASE_MS 1000     // 起動後（または押されっぱなしのあと）、離されているのを 1 秒見るまで無視する
+#define BUTTON_SHORT_MIN_MS 50          // これ未満は短押しとみなさない
+#define BUTTON_SHORT_MAX_MS 5000        // 短押し（60 秒の /api/wifi 受付）の上限
+#define BUTTON_LONG_MS 10000            // 10 秒で LED が速い点滅になる
+#define BUTTON_ARM_WINDOW_MS 3000       // そこから 3 秒以内に離したときだけ実行
+#define BUTTON_STUCK_MS 15000           // 15 秒を超えて押されたままなら「押されっぱなし」
+#define SETUP_IDLE_MS 600000            // 初期設定モードで 10 分何もされなければ前の Wi-Fi に戻る
+#define SETUP_KEEP_AP_AFTER_SAVE_MS 300000  // 設定が通ったあと、結果の画面を見せるために AP を残す時間
+#define WIFI_TRIAL_TIMEOUT_MS 20000     // /wifi・Improv の「試しにつなぐ」の待ち時間
+#define EVENT_LOG_N 32                  // 出来事の記録（NVS の輪）
+#define EVENT_FLUSH_NEW_MS 60000        // 新しい出来事を NVS に書く間隔の下限
+#define EVENT_FLUSH_COUNT_MS 600000     // 件数だけが増えた（同じ出来事の連続）ときの下限
 #define WIFI_WINDOW_MS 60000            // STA のとき、ボタンを短く押してから /api/wifi を受け付ける時間
 #define STA_RETRY_PERIOD_MS 60000       // AP のままのとき、保存済みの Wi-Fi をつなぎ直す間隔（クライアント 0 のときだけ）
 #define AP_SERIAL_PERIOD_MS 10000       // AP の間、AP 名とパスワードをシリアルに出す間隔

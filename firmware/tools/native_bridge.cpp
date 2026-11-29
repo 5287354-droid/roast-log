@@ -10,6 +10,7 @@
 #include "Sampler.h"
 #include "CfgModel.h"
 #include "net/WsProtocol.h"
+#include "net/HostGuard.h"
 #include "tc/SimTcDriver.h"
 
 static uint32_t g_now = 0;
@@ -51,9 +52,20 @@ int main(int argc, char** argv) {
         }
       }
       ticks++;
+    } else if (line.rfind("chk ", 0) == 0) {
+      // Host / Origin の判定（ファームと同じ HostGuard.h）。"chk <n> host <Host の値>" / "chk <n> origin <Origin の値>" → "chk <n> 1|0"
+      // 機器の IP は 127.0.0.1、機器名は roast（橋は localhost を 127.0.0.1 に読み替えてから聞く）
+      char* e1 = nullptr; unsigned long n = strtoul(line.c_str() + 4, &e1, 10);
+      std::string rest = (e1 && *e1 == ' ') ? std::string(e1 + 1) : std::string();
+      size_t sp = rest.find(' ');
+      std::string kind = rest.substr(0, sp), val = sp == std::string::npos ? std::string() : rest.substr(sp + 1);
+      bool ok = kind == "host" ? hostguard::hostAllowed(val, "127.0.0.1", "roast") : hostguard::originAllowed(val, "127.0.0.1", "roast");
+      std::cout << "chk " << n << ' ' << (ok ? 1 : 0) << '\n';
     } else if (line.rfind("open ", 0) == 0) {
-      uint32_t id = (uint32_t)strtoul(line.c_str() + 5, nullptr, 10);
-      if (!eng.onOpen(id, g_now)) std::cout << "close " << id << '\n';
+      char* e1 = nullptr;
+      uint32_t id = (uint32_t)strtoul(line.c_str() + 5, &e1, 10);
+      bool writable = !(e1 && std::string(e1) == " ro");   // "open <id> ro" = Origin の無い接続（読み取り専用）
+      if (!eng.onOpen(id, g_now, writable)) std::cout << "close " << id << '\n';
     } else if (line.rfind("close ", 0) == 0) {
       eng.onClose((uint32_t)strtoul(line.c_str() + 6, nullptr, 10));
     } else if (line.rfind("msg ", 0) == 0) {

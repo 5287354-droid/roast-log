@@ -136,7 +136,7 @@ test('中-3: setcfg は baseRev つきの差分。ほかの端末が先に変え
   await page.locator('[data-action="go"][data-to="settings"]:visible').first().click();
   await waitFor(() => page.evaluate(() => { const s = window.__roastlog.Sources.active; return s.id === 'esp32' && !!s.info; }), 'hello');
   // 「ほかの端末」: 別の WebSocket
-  const other = new WebSocket(srv.url.replace('http', 'ws') + '/ws'); const om = [];
+  const other = new WebSocket(srv.url.replace('http', 'ws') + '/ws', { headers: { Origin: srv.url } }); const om = [];   // Origin の無い接続は読み取り専用（SOFT_V3 8.3）なので、アプリと同じ Origin を付ける
   other.on('message', r => om.push(JSON.parse(r.toString())));
   await new Promise(r => other.on('open', r)); other.send(JSON.stringify({ type: 'hi', app: 'x', ver: 't' }));
   await waitFor(() => om.find(m => m.type === 'hello'), 'other hello');

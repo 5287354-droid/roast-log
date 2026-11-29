@@ -143,7 +143,7 @@ test('軽-A5: stale のとき書きかけのフォームを捨てない（差分
   await page.locator('[data-action="go"][data-to="settings"]:visible').first().click();
   await waitFor(() => page.evaluate(() => { const s = window.__roastlog.Sources.active; return s.id === 'esp32' && !!s.info; }), 'hello');
   const { WebSocket } = require('ws');
-  const other = new WebSocket(srv.url.replace('http', 'ws') + '/ws'); const om = [];
+  const other = new WebSocket(srv.url.replace('http', 'ws') + '/ws', { headers: { Origin: srv.url } }); const om = [];   // Origin の無い接続は読み取り専用（SOFT_V3 8.3）なので、アプリと同じ Origin を付ける
   other.on('message', r => om.push(JSON.parse(r.toString())));
   await new Promise(r => other.on('open', r)); other.send(JSON.stringify({ type: 'hi', app: 'x', ver: 't' }));
   const rev0 = (await waitFor(() => om.find(m => m.type === 'hello'), 'other hello')).cfg.rev;

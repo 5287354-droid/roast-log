@@ -23,6 +23,12 @@ class WsHub : public Sink, private HubTransport {
   bool alive(uint32_t id) override;
   void close(uint32_t id) override;
   void onEvent(AsyncWebSocket* s, AsyncWebSocketClient* c, AwsEventType t, void* arg, uint8_t* data, size_t len);
+  // ハンドシェイクのとき、Origin が付いていたかを (相手の IP, ポート) で覚えておく。接続（WS_EVT_CONNECT）で引く。
+  // Origin が無い接続は読み取り専用（SOFT_V3 8.3-2）。Host / Origin の許可リストは WebServer の middleware が先に見ている
+  struct Hs { uint32_t ip = 0; uint16_t port = 0; bool hasOrigin = false; };
+  static const int HS_N = 8;
+  Hs hs_[HS_N];
+  int hsHead_ = 0;
   AsyncWebSocket ws_;
   ProtocolEngine* eng_ = nullptr;
   HubCore core_;

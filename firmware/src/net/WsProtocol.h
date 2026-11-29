@@ -59,7 +59,8 @@ class ProtocolEngine {
   bool hasClient(uint32_t id) { return find(id) != nullptr; }
   // 使用中の接続 id を out に書く（最大 max 件）。WsHub が実体の無い枠を探すのに使う
   int clientIds(uint32_t* out, int max) const;
-  bool onOpen(uint32_t id, uint32_t nowMs);  // false = 5 台目以降（呼び出し側で閉じる）
+  // writable=false は読み取り専用（Origin の無い接続。setcfg / identify は ack err "forbidden"）
+  bool onOpen(uint32_t id, uint32_t nowMs, bool writable = true);  // false = 5 台目以降（呼び出し側で閉じる）
   void onClose(uint32_t id);
   void onMessage(uint32_t id, const char* data, size_t len, uint32_t nowMs, Sink& sink);
   // 新しい 1Hz サンプルが ring に入った直後に呼ぶ。bf 送信中の接続には s を送らない（9.5）
@@ -74,7 +75,7 @@ class ProtocolEngine {
  private:
   struct Job { bool active = false, dynamic = false; uint32_t next = 0, to = 0; bool lost = false; };
   struct Client {
-    bool used = false, ready = false;
+    bool used = false, ready = false, readOnly = false;
     uint32_t id = 0, openMs = 0, sentSeq = 0;
     Job autoJob;
     Job reqQ[3];

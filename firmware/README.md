@@ -11,7 +11,7 @@ SPEC 6章の実装。フェーズ F1（計測の核）と F2（ネットワー�
 | `xiao_c3_sim` | XIAO ESP32C3 | SimTcDriver（熱電対なし） | 適合試験・Wi-Fi の確認 |
 | `esp32dev` | ESP32 DevKitC | MAX31855 | 手持ちの DevKit |
 | `esp32c3_devkit` | ESP32-C3-DevKitM-1 | MAX31855 | **実機で未検証**（ビルドだけ確認。書き込みページにも載せない） |
-| `native` | PC | — | 単体テスト（Unity）。Sampler / WsProtocol / 故障 / DNS / HubCore（WsHub の中身）/ Improv / STA つなぎ直し |
+| `native` | PC | — | 単体テスト（Unity）。Sampler / WsProtocol / 故障 / DNS / HubCore（WsHub の中身）/ Improv / STA つなぎ直し / ボタン / Host・Origin・試しにつなぐ / 出来事の記録 |
 | `native_bridge` | PC | SimTcDriver | ファームの C++ を PC で動かして適合試験に通す |
 
 アンプはビルドフラグ `-DTC_DRIVER_MAX31855` / `-DTC_DRIVER_MAX31856` / `-DTC_DRIVER_SIM` で選びます（`-DTC_DRIVER_MCP9600` は F3）。
@@ -71,7 +71,10 @@ GitHub Pages で公開するとき: リポジトリの Settings → Pages で「
 
 - 本命は **Improv Serial**: 書き込みページの「Wi-Fi を設定」から、パソコンの USB 経由で設定できます（`src/net/Improv.*`）
 - AP の間は、AP 名とパスワードを 10 秒ごとにシリアルに出します（書き込みページの「ログとコンソール」）
-- `POST /api/wifi` は、AP のとき（STA ではボタンを短く押してから 60 秒だけ）、`Content-Type: application/json`、同じ Origin のときだけ受け付けます
+- `POST /api/wifi` は、AP のとき（STA ではボタンを短く押してから 60 秒だけ。`ap_sta` の間は不可）、`Content-Type: application/json`、Origin が許可リストのときだけ受け付けます。**つながるか試してから保存**し（`GET /api/prov` で `trying` / `ok`+`ip` / `fail`+`err`）、失敗しても前の設定は残ります
+- `/api/*` と `/ws` は Host の許可リスト（今の IP・`<host>.local`・`<host>`・192.168.4.1。`src/net/HostGuard.h`）、`/ws` は Origin があれば許可リストも見ます。Origin の無い WS は読み取り専用（setcfg・identify は `ack{err:"forbidden"}`）
+- `GET /api/diag`: `{fw, model, id, uptime, resetReason, bootCount, heap, heapMax, rssi, mode, ip, host, ssid, cfg, lastEvents}`。出来事は NVS に 32 件の輪（`src/EventLog.h`。同じ出来事は件数にまとめ、NVS への書き込みは 60 秒〜10 分あける）
+- ボタン（`src/ButtonFsm.h`）: 起動後 1 秒離されているのを見るまで無視 / 短押し（〜5 秒）で 60 秒の受付 / 10 秒で LED が速い点滅 → 3 秒以内に離すと「初期設定モード」（保存済みの Wi-Fi は消さない。10 分何もなければ前の Wi-Fi にもどる）/ 15 秒超は押されっぱなしとして無視
 - AP になったあとも、保存済みの Wi-Fi があれば 1 分ごとにつなぎ直します（クライアント 0 のときだけ）
 
 ## 構成
