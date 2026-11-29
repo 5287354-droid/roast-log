@@ -696,3 +696,8 @@ TcDriver* makeDriver(uint8_t idx);  // ビルドフラグ -DTC_DRIVER_MAX31856 /
 - **Host / Origin**（8.3 の 1・2）: `/api/*` と `/ws` は Host が許可リスト外なら 403。`/ws` は Origin があって許可外なら 403。Origin の無い WS は読み取り専用で、`setcfg`・`identify` は `ack{ok:false, err:"forbidden"}`（ws-messages.schema.json の err に追加）
 - **診断**（7.1 の一部）: `GET /api/diag`、出来事は NVS に最大 32 件の輪。実装していない項目: build, hw, serial, channel, tcFaultCounts, wsDropped, otaState（OTA・製造の工程が無いため）
 - **F6**: 「焙煎中」をアプリから WS で知らせる仕組みはまだ無い。`WifiManager::busy()` は「WS のクライアントがいる間は忙しい」とし、STA のつなぎ直し・AP 併用の切り替えに使う。アプリが焙煎中を伝える WS メッセージを決めたら `setBusyRoasting()` に接続する
+
+### 9.10 claude.ai 版の2回目の差し替え（2026-11-29）
+- 本番の「焙煎記録ノート」を app/index.html（9484096、ベスト記録と重ね表示）に差し替えた。宣言（db, downloads）と contract 0.2.96 は引き継いだ
+- 差し替えの前後で、db の roasts 5件・beans 3件の版と大きさが同じであることを確かめた
+- 同時に、書き込みページ（Pages）をファーム 0.2.0 ＋同じアプリに更新した（pages run 46281693357 成功）
