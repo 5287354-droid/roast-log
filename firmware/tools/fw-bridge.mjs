@@ -59,7 +59,7 @@ function reboot() {
 
 const server = http.createServer(async (req, res) => {
   const url = new URL(req.url, 'http://x');
-  if (url.pathname.startsWith('/api/') && !(await hostOk(req.headers.host))) { res.writeHead(403, { 'content-type': 'application/json' }); res.end('{"ok":false,"err":"bad_host"}'); return; }
+  if (url.pathname.startsWith('/api/') && !(await hostOk(req.headers.host))) { res.writeHead(403, { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store' }); res.end('<!doctype html><html lang="ja"><head><meta charset="utf-8"><title>このアドレスでは使えません</title></head><body><h1>このアドレスでは使えません</h1><p>このアドレスでは使えません。<a href="http://roast.local/">http://roast.local</a> か <a href="http://127.0.0.1/">http://127.0.0.1</a> で開いてください。</p></body></html>'); return; }
   const json = o => { res.writeHead(200, { 'content-type': 'application/json; charset=utf-8', 'access-control-allow-origin': '*' }); res.end(JSON.stringify(o)); };
   if (url.pathname === '/api/info') json({ proto: 1, fw: '0.1.0-native', model: 'RL-HOST', amp: AMP, id: 'b0b0b0', bootId, mode: 'sta', ip: '127.0.0.1', host: req.headers.host || '', ota: false, sim: true });
   else if (url.pathname === '/api/diag') json({ fw: '0.1.0-native', model: 'RL-HOST', id: 'b0b0b0', uptime: 0, resetReason: 'poweron', bootCount: 1, heap: 150000, heapMax: 110592, rssi: 0, mode: 'sta', ip: '127.0.0.1', host: 'roast.local', cfg: {}, lastEvents: [], sim: true });   // 橋には NVS も出来事の記録も無い（形だけ）

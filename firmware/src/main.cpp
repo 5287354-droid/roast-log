@@ -16,6 +16,7 @@
 #include "net/WebServer.h"
 #include "net/WsHub.h"
 #include "net/Improv.h"
+#include "Snapshot.h"
 #include "ButtonFsm.h"
 #include "EventLog.h"
 #include <driver/gpio.h>
@@ -85,6 +86,10 @@ static String buildDiag() {
   if (evMx && xSemaphoreTake(evMx, pdMS_TO_TICKS(200)) == pdTRUE) { j += evlog.toJson().c_str(); xSemaphoreGive(evMx); } else j += "[]";
   return j + "}";
 }
+
+// /api/diag の本文は loop() が 1 秒ごとに作り直したスナップショットを返す（AsyncTCP のタスクが、loop() の書き換える String を直接読まないように。B5）
+static StrSnapshot diagSnap;
+static uint32_t nextDiagAt = 0;
 
 // 保存先（NVS）。setcfg は「保存してから ack」する（SPEC 9.6）
 class NvsStore : public CfgStore { public: bool save(const DeviceConfig& c) override { bool ok = settings.saveConfig(c); if (!ok) logEvent(EV_NVS_FAIL, 1); return ok; } };
@@ -251,10 +256,11 @@ void setup() {
 
   wifi.setEventHook(logEvent);
   web.setEventHook(logEvent);
-  web.setDiagProvider(buildDiag);
+  web.setDiagProvider([]() { return diagSnap.get(); });
   wifi.begin(settings, mac);
   hub.begin(web.raw(), *engine);
   web.begin(info, wifi, settings);
+  diagSnap.set(buildDiag());
 
   nextRead = millis() + READ_PERIOD_MS;
   Serial.printf("{\"type\":\"boot\",\"fw\":\"%s\",\"model\":\"%s\",\"amp\":\"%s\",\"id\":\"%s\",\"bootId\":\"%s\",\"rev\":%u}\n",
@@ -317,6 +323,7 @@ void loop() {
   web.loop(now);
   { int dr; if (wifi.takeDisc(dr)) logEvent(EV_WIFI_DISC, (uint16_t)dr); }
   eventFlush(now);
+  if ((int32_t)(now - nextDiagAt) >= 0) { nextDiagAt = now + 1000; diagSnap.set(buildDiag()); }
   // AP の間は、AP 名とパスワードを 10 秒ごとにシリアルに出す（書き込みページの「ログとコンソール」で読める）
   if (wifi.apActive() && (int32_t)(now - lastApPrint) >= (int32_t)AP_SERIAL_PERIOD_MS) { lastApPrint = now; printWifiLine(); }
   ledUpdate(now);

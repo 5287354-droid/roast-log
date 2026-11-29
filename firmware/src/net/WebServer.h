@@ -8,6 +8,7 @@
 #include "../Settings.h"
 #include "HostGuard.h"
 #include "WifiTrial.h"
+#include "../Snapshot.h"
 #include "../../include/config.h"
 
 class WebServer {
@@ -28,7 +29,8 @@ class WebServer {
   bool guardHost(AsyncWebServerRequest* req);    // Host が許可リスト外なら 403 を返して false
   bool guardOrigin(AsyncWebServerRequest* req);  // Origin があって許可外なら 403 を返して false（Origin が無いのは通す）
   void ev(uint8_t code, uint16_t arg) { if (hook_) hook_(code, arg); }
-  String provJson();
+  String provJson(uint8_t r);                           // loop() 側だけで呼ぶ（resIp_ などを読む）
+  void sendBadHost(AsyncWebServerRequest* req);  // 403。ブラウザで見て分かる日本語の HTML（B2）
   String etag();
   bool wifiGate(AsyncWebServerRequest* req);
   AsyncWebServer server_;
@@ -49,4 +51,5 @@ class WebServer {
   volatile uint8_t res_ = 0;               // 0=なし 1=試し中 2=成功 3=失敗（/api/prov）
   TrialErr resErr_ = TE_NONE;
   String resIp_, resHost_;
+  StrSnapshot provSnap_;                   // 成功・失敗の結果の JSON。loop() が作り、/api/prov が読む（B5）
 };

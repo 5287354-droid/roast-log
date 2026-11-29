@@ -6,6 +6,8 @@
 #include "../Settings.h"
 #include "StaRetry.h"
 #include "WifiTrial.h"
+#include "ApPolicy.h"
+#include "../Snapshot.h"
 #include "../EventLog.h"
 
 class WifiManager {
@@ -18,11 +20,11 @@ class WifiManager {
   bool staConnected() const { return WiFi.status() == WL_CONNECTED; }
   String apSsid() const { return apSsid_; }
   String apPass() const { return apPass_; }
-  String host() const { return host_; }
-  bool ledSlowBlink() const { return state_ == AP; }
-  bool ledFastBlink() const { return state_ == CONNECTING; }
-  bool ledSolid() const { return state_ == STA && staConnected(); }
-  bool apActive() const { return apAlso_; }          // 機器自身の Wi-Fi（AP）が出ているか（"ap" と "ap_sta"）
+  String host() const { return hostSnap_.get(); }   // AsyncTCP のタスクからも呼ばれるので、スナップショットを返す（B5）
+  bool ledSlowBlink() const { return p_.state == ApPolicy::AP; }
+  bool ledFastBlink() const { return p_.state == ApPolicy::CONNECTING; }
+  bool ledSolid() const { return p_.state == ApPolicy::STA && staConnected(); }
+  bool apActive() const { return p_.apAlso; }          // 機器自身の Wi-Fi（AP）が出ているか（"ap" と "ap_sta"）
   // Improv や /wifi で受け取った Wi-Fi に、ノンブロッキングで「試しに」つなぐ。pollProvision: 0=待ち 1=成功 -1=失敗
   // 保存は呼び出し側が、成功（1）のときだけ行う（間違えたパスワードで今の設定を壊さない）
   void beginProvision(const String& ssid, const String& pass, uint32_t now);
@@ -39,13 +41,13 @@ class WifiManager {
   void touchSetup(uint32_t now) { setup_.touch(now); }
   // /api/wifi を受け付けてよいか。AP のとき（初期設定モード含む）、または STA のときの「ボタンを押した後の窓」。
   // AP を併用している間（ap_sta）は受け付けない（F7-3）
-  bool configAllowed(bool windowOpen) const { return state_ == AP || (!apAlso_ && windowOpen); }
+  bool configAllowed(bool windowOpen) const { return p_.state == ApPolicy::AP || (!p_.apAlso && windowOpen); }
   void applyHost(const String& host);                  // 機器名を今すぐ変える（mDNS を張り直す）
   bool takeDisc(int& reason) { if (!discNew_) return false; reason = lastDisc_; discNew_ = false; return true; }
   int lastDisc() const { return lastDisc_; }
   void setEventHook(EventHookFn f) { hook_ = f; }
  private:
-  enum State { CONNECTING, STA, AP } state_ = CONNECTING;
+  ApPolicy p_;
   void startAp(bool alsoSta);
   void stopAp();
   void startMdns();
@@ -53,8 +55,9 @@ class WifiManager {
   void ev(uint8_t code, uint16_t arg) { if (hook_) hook_(code, arg); }
   Settings* s_ = nullptr;
   String apSsid_, apPass_, host_;
-  uint32_t t0_ = 0, lostSince_ = 0, apOffAt_ = 0;
-  bool apAlso_ = false, busy_ = false, mdns_ = false;
+  uint32_t t0_ = 0, lostSince_ = 0;
+  bool busy_ = false, mdns_ = false;
+  StrSnapshot hostSnap_;
   StaRetry retry_;
   bool prov_ = false; String provSsid_;
   WifiTrial trial_;

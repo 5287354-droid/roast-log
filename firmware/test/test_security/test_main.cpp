@@ -2,6 +2,9 @@
 #include <unity.h>
 #include "net/HostGuard.h"
 #include "net/WifiTrial.h"
+#include "net/ApPolicy.h"
+#include "Snapshot.h"
+#include <thread>
 
 using namespace hostguard;
 static const char* IP = "192.168.1.42";
@@ -107,6 +110,83 @@ void test_setup_timer() {
   s.touch(5); TEST_ASSERT_FALSE(s.active());                           // 入っていないときの touch は何もしない
 }
 
+// ---- B3: AUTH_EXPIRE(2) は「パスワード違い」と決めつけない（時間切れで判断する）
+void test_auth_expire_is_not_bad_password() {
+  TEST_ASSERT_EQUAL(TE_NONE, classifyDisc(2));
+  WifiTrial t; t.begin(0);
+  TEST_ASSERT_EQUAL(WifiTrial::TRYING, t.step(3000, false, 2));
+  TEST_ASSERT_EQUAL(WifiTrial::TRYING, t.step(WIFI_TRIAL_TIMEOUT_MS - 1, false, 2));
+  TEST_ASSERT_EQUAL(WifiTrial::FAIL, t.step(WIFI_TRIAL_TIMEOUT_MS, false, 2));
+  TEST_ASSERT_EQUAL(TE_TIMEOUT, t.err());
+  WifiTrial u; u.begin(0);                                            // 途中でつながれば成功
+  u.step(3000, false, 2);
+  TEST_ASSERT_EQUAL(WifiTrial::OK, u.step(6000, true, 2));
+}
+
+// ---- B1: 初期設定モードで 10 分たって前の Wi-Fi に戻ったら、つながった時点で AP が止まり mode が sta になる
+void test_setup_expiry_then_sta_stops_ap() {
+  ApPolicy p; SetupTimer st;
+  uint32_t t = 1000;
+  p.apStarted(false); st.enter(t);                                    // ボタン長押しで AP だけになる
+  TEST_ASSERT_EQUAL_STRING("ap", p.mode());
+  t += SETUP_IDLE_MS - 1; TEST_ASSERT_FALSE(st.expired(t));
+  t += 1;                                                             // ちょうど 10 分
+  TEST_ASSERT_TRUE(st.expired(t));
+  st.leave(); p.setupExpired(t, true);                                // loop() が前の Wi-Fi につなぎ始める
+  TEST_ASSERT_EQUAL(ApPolicy::CONNECTING, p.state);
+  TEST_ASSERT_TRUE(p.apAlso);                                         // つながるまでは AP のまま
+  TEST_ASSERT_FALSE(p.shouldStopAp(t + 100, false));                  // CONNECTING の間は止めない（予約は残る）
+  TEST_ASSERT_TRUE(p.apOffAt != 0);
+  t += 3000; p.staUp();                                               // 前の Wi-Fi につながった
+  TEST_ASSERT_EQUAL_STRING("ap_sta", p.mode());
+  TEST_ASSERT_FALSE(p.shouldStopAp(t, true));                         // WS のクライアントがいる間は止めない
+  TEST_ASSERT_TRUE(p.shouldStopAp(t + 10, false));                    // 次のループで AP を止める
+  p.stopped();
+  TEST_ASSERT_FALSE(p.apAlso);
+  TEST_ASSERT_EQUAL_STRING("sta", p.mode());
+  TEST_ASSERT_FALSE(p.shouldStopAp(t + 20, false));                   // 二度は止めない
+}
+void test_setup_expiry_connect_fails_keeps_ap() {
+  ApPolicy p;
+  p.apStarted(false);
+  p.setupExpired(5000, true);
+  p.apStarted(false);                                                 // 20 秒つながらず、AP に戻った: 予約は取り消す
+  TEST_ASSERT_EQUAL(0u, p.apOffAt);
+  TEST_ASSERT_EQUAL_STRING("ap", p.mode());
+  p.staUp();                                                          // あとの 1 分ごとのつなぎ直しで STA になっても、AP は残る（ap_sta）
+  TEST_ASSERT_FALSE(p.shouldStopAp(999999, false));
+  TEST_ASSERT_EQUAL_STRING("ap_sta", p.mode());
+}
+void test_prov_ok_keeps_ap_then_stops() {
+  ApPolicy p; p.apStarted(false);
+  p.provOk(1000);
+  TEST_ASSERT_EQUAL(ApPolicy::STA, p.state);
+  TEST_ASSERT_FALSE(p.shouldStopAp(1000 + SETUP_KEEP_AP_AFTER_SAVE_MS - 1, false));
+  TEST_ASSERT_TRUE(p.shouldStopAp(1000 + SETUP_KEEP_AP_AFTER_SAVE_MS, false));
+  p.stopped(); TEST_ASSERT_EQUAL_STRING("sta", p.mode());
+}
+void test_sta_lost_ap_fallback_not_stopped() {
+  ApPolicy p; p.staUp();
+  p.apStarted(true);                                                  // STA が切れて AP を併用
+  TEST_ASSERT_EQUAL_STRING("ap_sta", p.mode());
+  TEST_ASSERT_FALSE(p.shouldStopAp(999999, false));                   // 予約が無ければ止めない
+}
+
+// ---- B5: スナップショット（読む側は常に完成した文字列を見る）
+void test_snapshot() {
+  StrSnapshot s;
+  TEST_ASSERT_EQUAL_STRING("", s.get().c_str());
+  s.set("{\"a\":1}"); TEST_ASSERT_EQUAL_UINT32(1, s.version());
+  TEST_ASSERT_EQUAL_STRING("{\"a\":1}", s.get().c_str());
+  const std::string A(200, 'a'), B(200, 'b');
+  s.set(A);
+  bool torn = false;
+  std::thread w([&] { for (int i = 0; i < 20000; i++) s.set(i % 2 ? A : B); });
+  for (int i = 0; i < 20000; i++) { std::string g = s.get(); if (g != A && g != B) torn = true; }
+  w.join();
+  TEST_ASSERT_FALSE(torn);
+}
+
 void setUp() {}
 void tearDown() {}
 int main() {
@@ -114,5 +194,7 @@ int main() {
   RUN_TEST(test_host_allowlist); RUN_TEST(test_host_case_port_dot); RUN_TEST(test_host_rejects); RUN_TEST(test_origin);
   RUN_TEST(test_trial_success_only_when_connected); RUN_TEST(test_trial_bad_password_fails_fast); RUN_TEST(test_trial_not_found_and_timeout);
   RUN_TEST(test_trial_connect_just_before_timeout_wins); RUN_TEST(test_trial_restart); RUN_TEST(test_setup_timer);
+  RUN_TEST(test_auth_expire_is_not_bad_password); RUN_TEST(test_setup_expiry_then_sta_stops_ap); RUN_TEST(test_setup_expiry_connect_fails_keeps_ap);
+  RUN_TEST(test_prov_ok_keeps_ap_then_stops); RUN_TEST(test_sta_lost_ap_fallback_not_stopped); RUN_TEST(test_snapshot);
   return UNITY_END();
 }

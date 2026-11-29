@@ -11,7 +11,7 @@ inline const char* trialErrName(TrialErr e) {
 }
 inline TrialErr classifyDisc(int reason) {
   switch (reason) {
-    case 2: case 14: case 15: case 23: case 202: case 204: return TE_BAD_PASSWORD;   // 認証・鍵の交換の失敗
+    case 14: case 15: case 23: case 202: case 204: return TE_BAD_PASSWORD;   // 鍵の交換・認証の失敗。2（AUTH_EXPIRE）は「認証の時間切れ」で、電波が弱いだけでも出るので入れない（時間切れで判断する）
     case 201: return TE_NOT_FOUND;                                                                                                       // NO_AP_FOUND
     default: return TE_NONE;                                                                                                             // それ以外は決め手にならない（時間切れで判断）
   }

@@ -34,11 +34,27 @@ static void sendErr(AsyncWebServerRequest* req, int code, const char* err) {
   req->send(code, "application/json", String("{\"ok\":false,\"err\":\"") + err + "\"}");
 }
 
+// 許可リストにない Host（ルーターの DNS 名 roast.lan など）で開かれたとき。ブラウザで見て分かる日本語のページを返す（B2）。
+// 要求の Host は書き出さない（HTML に混ぜない）。リンクは機器自身が知っている IP と機器名だけ
+void WebServer::sendBadHost(AsyncWebServerRequest* req) {
+  String ip = wifi_->ip(), host = wifi_->host() + ".local";
+  String b = "<!doctype html><html lang=\"ja\"><head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width,initial-scale=1\"><title>このアドレスでは使えません</title>"
+             "<style>body{margin:0;background:#111;color:#f4f4f4;font:16px/1.7 -apple-system,\"Hiragino Sans\",\"Noto Sans JP\",sans-serif}main{max-width:30rem;margin:0 auto;padding:1rem}"
+             "h1{font-size:1.25rem;border-bottom:3px solid #c2410c;padding-bottom:.4rem}a{color:#fbbf24;font-weight:700}</style></head><body><main>"
+             "<h1>このアドレスでは使えません</h1>"
+             "<p>このアドレスでは使えません。<a href=\"http://" + host + "/\">http://" + host + "</a> か <a href=\"http://" + ip + "/\">http://" + ip + "</a> で開いてください。</p>"
+             "<p>（安全のため、機器は自分の名前と IP アドレスで開いたときだけ動きます。ルーターが付けた名前 roast.lan などでは開けません。）</p>"
+             "</main></body></html>";
+  AsyncWebServerResponse* r = req->beginResponse(403, "text/html; charset=utf-8", b);
+  r->addHeader("Cache-Control", "no-store");
+  req->send(r);
+}
+
 // Host の許可リスト（DNS リバインディング対策、SOFT_V3 8.3-1）。機器の今の IP、<host>.local、<host>、192.168.4.1
 bool WebServer::guardHost(AsyncWebServerRequest* req) {
   String h = req->hasHeader("Host") ? req->header("Host") : String("");
   if (hostguard::hostAllowed(h.c_str(), wifi_->ip().c_str(), wifi_->host().c_str())) return true;
-  sendErr(req, 403, "bad_host");
+  sendBadHost(req);
   return false;
 }
 bool WebServer::guardOrigin(AsyncWebServerRequest* req) {
@@ -58,9 +74,8 @@ bool WebServer::wifiGate(AsyncWebServerRequest* req) {
   return false;
 }
 
-String WebServer::provJson() {
+String WebServer::provJson(uint8_t r) {
   static const char* n[] = {"idle", "trying", "ok", "fail"};
-  uint8_t r = res_;
   String j = String("{\"state\":\"") + n[r] + "\"";
   if (r == 3) j += String(",\"err\":\"") + trialErrName(resErr_) + "\"";
   if (r == 2) j += ",\"ip\":" + jsonStr(resIp_) + ",\"host\":" + jsonStr(resHost_ + ".local");
@@ -83,10 +98,10 @@ void WebServer::loop(uint32_t now) {
       if (!ok) ev(EV_NVS_FAIL, 2);
       resIp_ = wifi_->ip(); resHost_ = wifi_->host(); wifiUntil_ = 0;
       ev(EV_WIFI_SAVE, 0);
-      res_ = 2;
+      provSnap_.set(provJson(2)); res_ = 2;   // 先に中身を差し替えてから状態を変える
       pPass_ = ""; pApPass_ = "";
     } else if (r < 0) {
-      trying_ = false; resErr_ = wifi_->provErr(); res_ = 3;
+      trying_ = false; resErr_ = wifi_->provErr(); provSnap_.set(provJson(3)); res_ = 3;
       ev(EV_WIFI_SAVE, resErr_);   // 前の設定は残す（保存していない）
       pPass_ = ""; pApPass_ = "";
     }
@@ -139,7 +154,10 @@ void WebServer::begin(const DeviceInfo& di, WifiManager& wifi, Settings& setting
 
   // 試しにつなぐ状態（/wifi のページが 1 秒ごとに見る）
   server_.on("/api/prov", HTTP_GET, [this](AsyncWebServerRequest* req) {
-    AsyncWebServerResponse* r = req->beginResponse(200, "application/json; charset=utf-8", provJson());
+    // 結果（ok / fail）は loop() が作ったスナップショット。それ以外は文字列を触らない
+    uint8_t st = res_;
+    String body = st >= 2 ? provSnap_.get() : String(st == 1 ? "{\"state\":\"trying\"}" : "{\"state\":\"idle\"}");
+    AsyncWebServerResponse* r = req->beginResponse(200, "application/json; charset=utf-8", body);
     r->addHeader("Cache-Control", "no-store");
     req->send(r);
   });

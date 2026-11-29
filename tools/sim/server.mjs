@@ -70,6 +70,9 @@ export function originAllowed(o) {
   return !!m && hostAllowed(m[1]);
 }
 
+// 許可リストにない Host（roast.lan など）で開いたときの 403 のページ。ファームと同じ文面。要求の Host は書き出さない
+const BAD_HOST_HTML = '<!doctype html><html lang="ja"><head><meta charset="utf-8"><title>このアドレスでは使えません</title></head><body><main><h1>このアドレスでは使えません</h1>' +
+  '<p>このアドレスでは使えません。<a href="http://roast.local/">http://roast.local</a> か <a href="http://127.0.0.1/">http://127.0.0.1</a> で開いてください。</p></main></body></html>';
 const hex8 = () => Math.floor(Math.random() * 0x100000000).toString(16).padStart(8, '0');
 const DEFAULT_CFG = amp => ({
   channels: [
@@ -244,7 +247,7 @@ export function startServer(opts = {}) {
   };
   const server = http.createServer((req, res) => {
     const url = new URL(req.url, 'http://x');
-    if (url.pathname.startsWith('/api/') && !hostAllowed(req.headers.host)) { res.writeHead(403, { 'content-type': 'application/json' }); res.end('{"ok":false,"err":"bad_host"}'); return; }   // DNS リバインディング対策（ファームと同じ）
+    if (url.pathname.startsWith('/api/') && !hostAllowed(req.headers.host)) { res.writeHead(403, { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store' }); res.end(BAD_HOST_HTML); return; }   // DNS リバインディング対策（ファームと同じ）
     if (url.pathname === '/' || url.pathname === '/index.html') {
       fs.readFile(appFile(), (err, buf) => {
         if (err) { res.writeHead(500); res.end('no app'); return; }

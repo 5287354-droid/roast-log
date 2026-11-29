@@ -1,5 +1,5 @@
 #pragma once
-#define FW_VERSION "0.1.0"
+#define FW_VERSION "0.2.0"
 #define PROTO_VERSION 1
 #ifndef FW_BUILD
 #define FW_BUILD FW_VERSION

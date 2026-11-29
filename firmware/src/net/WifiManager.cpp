@@ -5,7 +5,7 @@
 
 void WifiManager::begin(Settings& s, const uint8_t mac[6]) {
   s_ = &s;
-  host_ = s.host();
+  host_ = s.host(); hostSnap_.set(host_);
   char b[24]; snprintf(b, sizeof b, "RoastLog-%02X%02X", mac[4], mac[5]);
   apSsid_ = b; apPass_ = s.apPass();
   WiFi.persistent(false);
@@ -17,15 +17,15 @@ void WifiManager::begin(Settings& s, const uint8_t mac[6]) {
   WiFi.mode(WIFI_STA);
   WiFi.setAutoReconnect(true);
   WiFi.begin(ssid.c_str(), s.wifiPass().c_str());
-  state_ = CONNECTING; t0_ = millis();
+  p_.state = ApPolicy::CONNECTING; t0_ = millis();
 }
 
 void WifiManager::startAp(bool alsoSta) {
   // /api/scan のため STA も有効にしておく（AP だけだとスキャンできない）
   WiFi.mode(WIFI_AP_STA);
   WiFi.softAP(apSsid_.c_str(), apPass_.c_str());   // 192.168.4.1（WPA2）
-  apAlso_ = true;
-  if (!alsoSta) { WiFi.disconnect(false); state_ = AP; }
+  p_.apStarted(alsoSta);
+  if (!alsoSta) WiFi.disconnect(false);
   if (!dnsOn_) { dns_.begin(53); dnsOn_ = true; }
   startMdns();
   retry_.armAt(millis());   // 保存済みの Wi-Fi があれば、あとでつなぎ直す
@@ -49,7 +49,7 @@ void WifiManager::pollDns() {
 }
 
 void WifiManager::beginProvision(const String& ssid, const String& pass, uint32_t now) {
-  WiFi.mode(apAlso_ ? WIFI_AP_STA : WIFI_STA);
+  WiFi.mode(p_.apAlso ? WIFI_AP_STA : WIFI_STA);
   lastDisc_ = 0;
   provSsid_ = ssid;
   WiFi.begin(ssid.c_str(), pass.c_str());
@@ -66,14 +66,14 @@ int WifiManager::pollProvision(uint32_t now) {
   prov_ = false;
   if (ph == WifiTrial::OK) {
     bool wasSetup = setup_.active();
-    state_ = STA; lostSince_ = 0; startMdns();
+    lostSince_ = 0; startMdns();
     if (wasSetup) { setup_.leave(); ev(EV_SETUP_EXIT, 2); }
-    if (apAlso_) apOffAt_ = now + SETUP_KEEP_AP_AFTER_SAVE_MS;    // 結果の画面を取りこぼさないよう、AP をしばらく残す
+    p_.provOk(now);    // 結果の画面を取りこぼさないよう、AP をしばらく残す
     return 1;
   }
   WiFi.disconnect(false);
   String ssid = s_->wifiSsid();                    // 失敗したら、前の設定に戻す
-  if (state_ == STA && ssid.length()) WiFi.begin(ssid.c_str(), s_->wifiPass().c_str());
+  if (p_.state == ApPolicy::STA && ssid.length()) WiFi.begin(ssid.c_str(), s_->wifiPass().c_str());
   return -1;
 }
 
@@ -86,7 +86,7 @@ void WifiManager::enterSetup(uint32_t now, uint8_t why) {
 
 void WifiManager::applyHost(const String& host) {
   if (host == host_) return;
-  host_ = host;
+  host_ = host; hostSnap_.set(host_);
   WiFi.setHostname(host_.c_str());
   if (mdns_) { MDNS.end(); mdns_ = false; }
   startMdns();
@@ -95,51 +95,51 @@ void WifiManager::applyHost(const String& host) {
 void WifiManager::stopAp() {
   WiFi.softAPdisconnect(true);
   WiFi.mode(WIFI_STA);
-  apAlso_ = false;
+  p_.stopped();
   if (dnsOn_) { dns_.stop(); dnsOn_ = false; }
   ev(EV_SETUP_EXIT, 3);
 }
 
 void WifiManager::loop(uint32_t now, int wsClients) {
   pollDns();
-  if (apOffAt_ && (int32_t)(now - apOffAt_) >= 0 && !busy(wsClients)) { apOffAt_ = 0; if (state_ == STA && apAlso_) stopAp(); }
+  if (p_.shouldStopAp(now, busy(wsClients))) stopAp();
   if (prov_) return;   // 試しにつなぐ間は、状態の遷移を止める
-  if (setup_.active() && state_ == AP) {
+  if (setup_.active() && p_.state == ApPolicy::AP) {
     if (wsClients > 0) setup_.touch(now);
     if (setup_.expired(now)) {   // 10 分何もされなかった: 前の Wi-Fi に戻る
       setup_.leave();
       ev(EV_SETUP_EXIT, 1);
       String ssid = s_->wifiSsid();
-      if (ssid.length()) { WiFi.begin(ssid.c_str(), s_->wifiPass().c_str()); state_ = CONNECTING; t0_ = now; }
+      if (ssid.length()) { WiFi.begin(ssid.c_str(), s_->wifiPass().c_str()); t0_ = now; }
+      p_.setupExpired(now, ssid.length() > 0);   // つながったら AP も止める（B1）
     }
   }
-  if (state_ == CONNECTING) {
-    if (WiFi.status() == WL_CONNECTED) { state_ = STA; lostSince_ = 0; startMdns(); }
+  if (p_.state == ApPolicy::CONNECTING) {
+    if (WiFi.status() == WL_CONNECTED) { p_.staUp(); lostSince_ = 0; startMdns(); }
     else if (now - t0_ > STA_CONNECT_TIMEOUT_MS) startAp(false);   // 20 秒で AP へ
-  } else if (state_ == AP) {
+  } else if (p_.state == ApPolicy::AP) {
     // 保存済みの Wi-Fi がある AP は、1 分ごとに STA をつなぎ直す（クライアントがいないときだけ。初期設定モードの間はしない）
     if (retry_.trying()) {
-      if (WiFi.status() == WL_CONNECTED) { retry_.finished(now); state_ = STA; lostSince_ = 0; startMdns(); }   // AP は残る（"ap_sta"）
+      if (WiFi.status() == WL_CONNECTED) { retry_.finished(now); p_.staUp(); lostSince_ = 0; startMdns(); }   // AP は残る（"ap_sta"）
       else if (retry_.timedOut(now)) { WiFi.disconnect(false); retry_.finished(now); }
     } else if (!setup_.active() && retry_.shouldStart(now, s_->wifiSsid().length() > 0, wsClients, busy(wsClients))) {
       WiFi.begin(s_->wifiSsid().c_str(), s_->wifiPass().c_str());
       retry_.started(now);
     }
-  } else if (state_ == STA) {
+  } else if (p_.state == ApPolicy::STA) {
     if (WiFi.status() != WL_CONNECTED) {
       if (!lostSince_) lostSince_ = now ? now : 1;
       // 30 秒切れたままでクライアント 0（焙煎中でない）なら AP を併用（焙煎中でも STA は再試行し続ける）
-      if (!apAlso_ && now - lostSince_ > AP_FALLBACK_NO_CLIENT_MS && !busy(wsClients)) startAp(true);
+      if (!p_.apAlso && now - lostSince_ > AP_FALLBACK_NO_CLIENT_MS && !busy(wsClients)) startAp(true);
     } else lostSince_ = 0;
   }
 }
 
 const char* WifiManager::mode() const {
-  if (state_ == AP) return "ap";
-  return apAlso_ ? "ap_sta" : "sta";
+  return p_.mode();
 }
 String WifiManager::ip() const {
-  if (state_ == STA && staConnected()) return WiFi.localIP().toString();
+  if (p_.state == ApPolicy::STA && staConnected()) return WiFi.localIP().toString();
   return WiFi.softAPIP().toString();
 }
-int WifiManager::rssi() const { return (state_ == STA && staConnected()) ? WiFi.RSSI() : 0; }
+int WifiManager::rssi() const { return (p_.state == ApPolicy::STA && staConnected()) ? WiFi.RSSI() : 0; }

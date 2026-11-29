@@ -26,6 +26,7 @@ a{color:#fbbf24}
 <label for="host">機器の名前（roast.local の roast の部分。省略可）</label><input id="host" placeholder="roast" autocapitalize="none">
 <button id="save" type="button">つないで保存</button>
 <p id="msg"></p>
+<p id="note"><small>設定し直すと、機器のアドレスが変わることがあります。つながらなければ <b>http://roast.local</b> を開いてください。</small></p>
 <p><a href="/">アプリにもどる</a></p>
 <script>
 const $=id=>document.getElementById(id);
@@ -50,7 +51,7 @@ const E={closed:'いまは設定を受け付けていません。機器自身の
 const F={bad_password:'パスワードが違うようです。大文字・小文字も確かめてください。前の設定はそのまま残っています。',not_found:'この Wi-Fi が見つかりません。機器は 2.4GHz の Wi-Fi にしかつなげません（名前の最後が -5G・-a のものは使えません）。前の設定はそのまま残っています。',timeout:'時間内につながりませんでした。電波の届く場所で、もう一度試してください。前の設定はそのまま残っています。'};
 function done(j){
   const ip=j.ip||'',h=j.host||'roast.local';
-  $('msg').innerHTML='つながりました。保存しました。<br><b style="font-size:1.3rem">http://'+ip+'</b><br>または <b>http://'+h+'</b><br>この画面をスクリーンショットしてください。スマホの Wi-Fi を家の Wi-Fi に戻してから、上のアドレスを開きます。<small>（この機器自身の Wi-Fi は、あと 5 分ほどで止まります）</small>';
+  $('msg').innerHTML='つながりました。保存しました。<br><b style="font-size:1.3rem">http://'+ip+'</b><br>または <b>http://'+h+'</b><br>この画面をスクリーンショットしてください。スマホの Wi-Fi を家の Wi-Fi に戻してから、上のアドレスを開きます。<small>（この機器自身の Wi-Fi は、あと 5 分ほどで止まります）</small><br><small>アドレスが変わることがあります。つながらなければ http://roast.local を開いてください。</small>';
 }
 $('save').onclick=async()=>{
   const ssid=$('ssid').value.trim(); if(!ssid){$('msg').textContent='Wi-Fi の名前を入れてください';return;}
