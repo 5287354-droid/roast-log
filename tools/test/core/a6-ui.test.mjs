@@ -19,6 +19,7 @@ const URL_ = 'https://roast.example/';
 let browser;
 before(async () => { browser = await chromium.launch(); });
 after(async () => { await browser?.close(); });
+let _uq = 0; const uniq = () => `${Date.now().toString(36)}${(++_uq).toString(36)}${Math.random().toString(36).slice(2, 6)}`;   // 一時ファイル名を、並列実行でも重ならないように
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 async function waitFor(fn, label, ms = 8000) { const t0 = Date.now(); for (;;) { const v = await fn(); if (v) return v; if (Date.now() - t0 > ms) throw new Error('timeout: ' + label); await sleep(50); } }
 
@@ -257,7 +258,14 @@ for (const type of ['drum', 'tenami']) {
     await page.waitForSelector('#ovDiff:not([hidden])');
     const diff = await page.textContent('#ovDiff');
     assert.match(diff, /ベスト1より [+-]\d+\.\d℃/, diff);
-    assert.match(diff, /（(\d+分)?\d+秒(早い|遅い)）|ほぼ同じ時刻/, `時間差: ${diff}`);
+    if (type === 'tenami') { // 手網は中点が自動で付かない: 中点を押すまでは温度差だけ（「早い・遅い」を出さない）
+      assert.ok(!/早い|遅い|ほぼ同じ時刻/.test(diff), `中点前は温度差だけ: ${diff}`);
+      assert.equal(await page.evaluate(() => window.__roastlog.S.draft.events.some(e => e.type === 'tp')), false);
+      await page.click('[data-ev="tp"]'); await run(page, 2000);
+      await page.waitForFunction(() => /早い|遅い|ほぼ同じ時刻/.test(document.querySelector('#ovDiff')?.textContent || ''));
+    }
+    const diff2 = await page.textContent('#ovDiff');
+    assert.match(diff2, /（(\d+分)?\d+秒(早い|遅い)）|ほぼ同じ時刻/, `時間差: ${diff2}`);
     // 凡例: 重ねる記録の名前（2 つ）。タップで表示切替
     const legs = page.locator('#liveLegend .lg.ov'); assert.equal(await legs.count(), 2);
     assert.match(await legs.nth(0).textContent(), /ベスト1/); assert.match(await legs.nth(1).textContent(), /手入力/);
@@ -266,9 +274,11 @@ for (const type of ['drum', 'tenami']) {
     assert.ok(await page.evaluate(() => [...document.querySelectorAll('#liveLegend .lg.ov')].every(e => e.getAttribute('aria-pressed') !== null)));
     await page.locator('#liveLegend .lg.ov').nth(1).click();
     assert.equal(await page.locator('#liveLegend .lg.ov.off').count(), 0, '戻せる');
-    // 点線がグラフに出ている（重ね色のピクセルがある）
+    // 点線がグラフに出ている（重ね色のピクセルがある）。排気（ET）の線は隠して数える（色が離れていることの確認も兼ねる）
+    await page.click('#liveLegend [data-lg="c2"]');
     const px = await page.evaluate(() => { const cv = document.querySelector('#liveChart'), c = cv.getContext('2d'), d = c.getImageData(0, 0, cv.width, cv.height).data; const col = getComputedStyle(document.documentElement).getPropertyValue('--ov1').trim(); const n = parseInt(col.slice(1), 16), R = n >> 16, G = (n >> 8) & 255, B = n & 255; let k = 0; for (let i = 0; i < d.length; i += 4) if (Math.abs(d[i] - R) < 40 && Math.abs(d[i + 1] - G) < 40 && Math.abs(d[i + 2] - B) < 40 && d[i + 3] > 80) k++; return k; });
     assert.ok(px > 200, `重ねる線のピクセル ${px}`);
+    await page.click('#liveLegend [data-lg="c2"]');
     await page.screenshot({ path: path.join(shots, `roasting-overlay-${type}.png`), fullPage: true });
     // 再読み込み → 続ける → 重ね表示が残る
     const pre = await page.evaluate(() => ({ ls: !!localStorage.getItem('roastlog.draft'), st: window.__roastlog.S.draft && window.__roastlog.S.draft.status, v: window.__roastlog.S.view }));
@@ -470,22 +480,22 @@ test('JSON の書き出し・読み込みで refs が保たれる。CSV にも�
   w.beans.push({ id: 'b9', name: 'v1 の豆', origin: '', process: '', shop: '', memo: '', createdAt: 1 });   // refs なし（v1 の豆）
   let { ctx, page, errors } = await open({ world: w });
   const [dl] = await Promise.all([page.waitForEvent('download'), page.evaluate(() => document.querySelector('[data-action="export-json"]') ? 0 : 0).then(async () => { await page.click('[data-action="go"][data-to="settings"]'); await page.click('[data-action="export-json"]'); })]);
-  const file = path.join(shots, '_export.json'); await dl.saveAs(file);
+  const file = path.join(shots, `_export-${process.pid}-${uniq()}.json`); await dl.saveAs(file);
   const data = JSON.parse(fs.readFileSync(file, 'utf8')); fs.unlinkSync(file);
   assert.equal(data.version, 2); assert.deepEqual(data.beans.find(b => b.id === 'b1').refs.map(x => [x.roastId, x.label, x.note]), [['r1', '本命', 'x'], ['r2', '', undefined]]);
   assert.equal(data.beans.find(b => b.id === 'b9').refs, undefined);
   // CSV
   const csvOne = await page.evaluate(() => 0);
   const [dl2] = await Promise.all([page.waitForEvent('download'), page.click('[data-action="csv-all"]')]);
-  const f2 = path.join(shots, '_all.csv'); await dl2.saveAs(f2); const csv = fs.readFileSync(f2, 'utf8'); fs.unlinkSync(f2);
+  const f2 = path.join(shots, `_all-${process.pid}-${uniq()}.csv`); await dl2.saveAs(f2); const csv = fs.readFileSync(f2, 'utf8'); fs.unlinkSync(f2);
   assert.match(csv.split('\r\n')[0], /ベスト$/); const lines = csv.split('\r\n'); assert.ok(lines.some(l => /ベスト1：本命$/.test(l)), '名前つき'); assert.ok(lines.some(l => /ベスト2$/.test(l)), '名前なしは位置');
   await openDetail(page, 'r1');
   const [dl3] = await Promise.all([page.waitForEvent('download'), page.click('[data-action="csv-one"]')]);
-  const f3 = path.join(shots, '_one.csv'); await dl3.saveAs(f3); assert.match(fs.readFileSync(f3, 'utf8'), /ベスト,ベスト1：本命/); fs.unlinkSync(f3);
+  const f3 = path.join(shots, `_one-${process.pid}-${uniq()}.csv`); await dl3.saveAs(f3); assert.match(fs.readFileSync(f3, 'utf8'), /ベスト,ベスト1：本命/); fs.unlinkSync(f3);
   await ctx.close();
   // 空の端末に読み込む
   ({ ctx, page, errors } = await open({ world: { roasts: [], beans: [] } }));
-  const imp = path.join(shots, '_import.json'); fs.writeFileSync(imp, JSON.stringify(data));
+  const imp = path.join(shots, `_import-${process.pid}-${uniq()}.json`); fs.writeFileSync(imp, JSON.stringify(data));
   await page.click('[data-action="go"][data-to="settings"]'); await page.setInputFiles('#importFile', imp);
   await page.click('.overlay [data-r="1"]'); await waitFor(async () => (await lsCache(page)).beans.length === 2, '読み込み'); fs.unlinkSync(imp);
   let refs = (await lsCache(page)).beans.find(b => b.id === 'b1').refs;
@@ -494,7 +504,7 @@ test('JSON の書き出し・読み込みで refs が保たれる。CSV にも�
   // 壊れた refs は読み込みで整える（重複・4 つ目以降・不正）
   ({ ctx, page, errors } = await open({ world: { roasts: [], beans: [] } }));
   const bad = { ...data, beans: [{ ...data.beans[0], refs: [{ roastId: 'r1', label: 'a'.repeat(40) }, { roastId: 'r1' }, null, { roastId: 'r2' }, { roastId: 'r3' }, { roastId: 'r4' }] }] };
-  const imp2 = path.join(shots, '_import2.json'); fs.writeFileSync(imp2, JSON.stringify(bad));
+  const imp2 = path.join(shots, `_import2-${process.pid}-${uniq()}.json`); fs.writeFileSync(imp2, JSON.stringify(bad));
   await page.click('[data-action="go"][data-to="settings"]'); await page.setInputFiles('#importFile', imp2); await page.click('.overlay [data-r="1"]');
   await waitFor(async () => (await lsCache(page)).beans.length === 1, '読み込み 2'); fs.unlinkSync(imp2);
   refs = (await lsCache(page)).beans[0].refs; assert.deepEqual(refs.map(x => x.roastId), ['r1', 'r2', 'r3']); assert.equal(refs[0].label.length, 20);
@@ -529,4 +539,87 @@ test('ダークテーマでも重ねる線が見える（色はトークン）',
   const lc = await L.page.evaluate(() => ['--ov1', '--ov2', '--ov3', '--surface'].map(v => getComputedStyle(document.documentElement).getPropertyValue(v).trim()));
   for (let i = 0; i < 3; i++) assert.ok(ratio(lc[i], lc[3]) >= 3, `ライトの ${lc[i]} のコントラスト ${ratio(lc[i], lc[3]).toFixed(1)}`);
   await L.ctx.close();
+});
+
+// ============ 監察第 6 回の直し ============
+const rectsOf = (page, sel) => page.evaluate(sel => { const cv = document.querySelector(sel); return { labels: cv._ovLabels || [], occ: cv._ovOcc || [], w: cv.clientWidth, h: cv.clientHeight, geo: cv._geo }; }, sel);
+const hit = (a, b) => a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h;
+function assertNoOverlap(info, expectN, label) {
+  assert.equal(info.labels.length, expectN, `${label}: 記号の数 ${info.labels.length}`);
+  info.labels.forEach((a, i) => {
+    assert.ok(a.h >= 11, `${label}: 文字は 11px 以上（枠の高さ ${a.h}）`);
+    assert.ok(a.x >= 0 && a.x + a.w <= info.w && a.y >= info.geo.T && a.y + a.h <= info.h - info.geo.B, `${label}: 枠の中 ${JSON.stringify(a)}`);
+    info.labels.slice(i + 1).forEach(b => assert.ok(!hit(a, b), `${label}: 記号どうしが重なる ${JSON.stringify([a, b])}`));
+    info.occ.forEach(o => assert.ok(!hit(a, o), `${label}: この記録の文字と重なる ${JSON.stringify([a, o])}`));
+  });
+}
+
+test('A4-2: ベストの印の記号（1ハ・排）は、印どうし・この記録のイベントの文字と重ならない（ライト・ダーク、x が同じ最悪の場合も）', async () => {
+  const w = worldDrum();
+  const base = w.roasts.find(r => r.id === 'r1');
+  // r1 と同じ時刻に 1ハゼ・排出がある記録を 2 つ足す（x が完全に同じ 6 つの印）
+  w.roasts.push({ ...JSON.parse(JSON.stringify(base)), id: 'r1b', startedAt: D0 + 5 * DAY }, { ...JSON.parse(JSON.stringify(base)), id: 'r1c', startedAt: D0 + 6 * DAY });
+  w.beans[0].refs = ['r1', 'r1b', 'r1c'].map((id, i) => ({ roastId: id, label: '', addedAt: i }));
+  for (const scheme of ['light', 'dark']) {
+    const { ctx, page, errors } = await open({ world: w, scheme });
+    await openDetail(page, 'r4'); await page.click('[data-action="best-compare"]'); await page.waitForSelector('#cmpTable');
+    await page.waitForTimeout(100);
+    assertNoOverlap(await rectsOf(page, '#detailChart'), 6, `詳細(${scheme})`);
+    assert.deepEqual(errors, []); await ctx.close();
+  }
+  // ふつうの 3 つ（時刻がずれたベスト）でも
+  const w2 = worldDrum(); w2.beans[0].refs = [{ roastId: 'r1', label: '', addedAt: 1 }, { roastId: 'r2', label: '', addedAt: 2 }, { roastId: 'r3', label: '', addedAt: 3 }];
+  const { ctx, page, errors } = await open({ world: w2 });
+  await openDetail(page, 'r4'); await page.click('[data-action="best-compare"]'); await page.waitForSelector('#cmpTable'); await page.waitForTimeout(100);
+  assertNoOverlap(await rectsOf(page, '#detailChart'), 6, '詳細(3 つ)');
+  // 印は短い記号だけ（名前は凡例）
+  assert.match(await page.textContent('#detailLegend'), /ベスト1/);
+  assert.deepEqual(errors, []); await ctx.close();
+});
+
+test('A4-4: 見比べの表の項目名は短い（1ハゼ・1ハゼ℃）', async () => {
+  const w = worldDrum(); w.beans[0].refs = [{ roastId: 'r1', label: '', addedAt: 1 }, { roastId: 'r2', label: '', addedAt: 2 }];
+  const { ctx, page, errors } = await open({ world: w });
+  await openDetail(page, 'r4'); await page.click('[data-action="best-compare"]'); await page.waitForSelector('#cmpTable');
+  const names = await page.$$eval('#cmpTable tbody tr td:first-child', tds => tds.map(t => t.textContent.trim()));
+  assert.deepEqual(names, ['総時間', '中点', '1ハゼ', '1ハゼ℃', '発達時間', '発達比率', '排出温度']);
+  assert.ok(await page.$$eval('#cmpTable tbody tr td:first-child', tds => tds.every(t => t.getBoundingClientRect().height < 40)), '項目名が折れて高くならない');
+  assert.deepEqual(errors, []); await ctx.close();
+});
+
+test('A2-2: 主チャンネルがちがう記録（排気）との比較は、温度の差を出さず、凡例に役割を出す（詳細と焙煎中）', async () => {
+  const w = worldDrum(); const et = w.roasts.find(r => r.id === 'r1'); et.primary = 'c2';   // r1 は排気（ET）が主チャンネル
+  w.beans[0].refs = [{ roastId: 'r1', label: '', addedAt: 1 }, { roastId: 'r2', label: '', addedAt: 2 }];
+  let { ctx, page, errors } = await open({ world: w });
+  await openDetail(page, 'r4'); await page.click('[data-action="best-compare"]'); await page.waitForSelector('#cmpTable');
+  const row = k => page.$$eval(`#cmpTable tbody tr[data-k="${k}"] td`, tds => tds.map(t => t.textContent.trim()));
+  const ft = await row('fcTemp'), dt = await row('dropTemp'), tot = await row('total');
+  assert.match(ft[2], /\d+\.\d℃/, '値は出す'); assert.ok(!/差/.test(ft[2]) || /差\s*$/.test(ft[2]), `温度の差は空: ${ft[2]}`); assert.ok(!/差 [+-±]/.test(ft[2]) && !/差 [+-±]/.test(dt[2]), `${ft[2]} / ${dt[2]}`);
+  assert.match(ft[3], /差 [+-±]/, 'ふつうの記録(r2)の差は出る'); assert.match(tot[2], /差 [+-±]/, '時間の差は出る');
+  assert.match(await page.textContent('#cmpRoleNote'), /排気の記録のため、温度の差は出しません/);
+  assert.match(await page.textContent('#detailLegend .lg.ov >> nth=0'), /ベスト1（排気）/); assert.ok(!/（排気）/.test(await page.textContent('#detailLegend .lg.ov >> nth=1')));
+  assert.deepEqual(errors, []); await ctx.close();
+  // 焙煎中
+  ({ ctx, page, errors } = await open({ world: w, clock: true }));
+  await page.click('[data-action="new-roast"]'); await page.fill('#suGreen', '200'); await page.click('[data-action="to-roast"]');
+  await until(page, () => !!window.__roastlog.S.draft.startedAt, '自動投入', 200000);
+  for (let i = 0; i < 400; i++) { const t = await page.evaluate(() => (window.__roastlog.S.live || {}).lastT); if (t >= 240) break; await page.clock.runFor(1000); }
+  await page.waitForSelector('#ovDiff:not([hidden])');
+  const text = await page.textContent('#ovDiff'); assert.match(text, /（排気の記録のため差は出しません）/); assert.ok(!/[+-]\d+\.\d℃|早い|遅い/.test(text), text);
+  assert.match(await page.textContent('#liveLegend .lg.ov'), /（排気）/);
+  assert.deepEqual(errors, []); await ctx.close();
+});
+
+test('A1: ベストの保存がどこにもできなかったら、画面の豆の refs も元に戻す。通信だけ失敗なら端末の保存を残す', async () => {
+  const w = worldDrum(); w.beans[0].refs = [{ roastId: 'r1', label: '本命', addedAt: 1 }];
+  const { ctx, page, errors } = await open({ world: w });
+  await page.evaluate(() => { const St = window.__roastlog.Store; St.put = async () => { St.lastErr = 'nowhere'; return false; }; });
+  await openDetail(page, 'r1'); await page.click('[data-action="best-rename"]');
+  await page.fill('#renameSheet input', '別名'); await page.click('#renameSheet [data-r="1"]');
+  await waitFor(async () => (await toastTexts(page)).some(t => /保存されていません/.test(t)), '保存できなかった表示');
+  assert.deepEqual((await beanRefs(page)).map(x => x.label), ['本命'], '画面の豆は元の名前のまま');
+  // 外すも同じ
+  await openDetail(page, 'r1'); await page.click('[data-action="best-remove"]'); await page.click('.overlay [data-r="1"]');
+  await sleep(300); assert.equal((await beanRefs(page)).length, 1, '外した状態に残らない');
+  assert.deepEqual(errors, []); await ctx.close();
 });

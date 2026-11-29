@@ -21,7 +21,7 @@
   --warn: #A85A00;
   --danger: #B42318;
   --flash: #FFE7C2;
-  --ov1: #0F7B6C; --ov2: #8A3FB0; --ov3: #7A6A4F;   /* 重ねる記録の線（点線の種類もちがう） */
+  --ov1: #C026D3; --ov2: #4D7C0F; --ov3: #1F2937;   /* 重ねる記録の線（点線の種類もちがう） */
   --font-num: "Barlow Condensed", "Arial Narrow", system-ui, sans-serif;
   --font-head: "Zen Kaku Gothic New", "Hiragino Sans", "Noto Sans JP", "Yu Gothic UI", sans-serif;
   --font-body: "Hiragino Sans", "Noto Sans JP", "Yu Gothic UI", "Meiryo", system-ui, sans-serif;
@@ -29,13 +29,13 @@
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme="light"]) {
     --bg: #12110E; --surface: #1D1B17; --ink: #F2EEE7; --muted: #A49D93; --line: #37332D; --key: #2A2722;
-    --accent: #7DBFA5; --accent-ink: #0D1A15; --temp: #F28046; --ror: #93ABF2; --warn: #F0A848; --danger: #F07167; --flash: #4A3410; --ov1: #5FD0B8; --ov2: #C79CF0; --ov3: #CDBB95;
+    --accent: #7DBFA5; --accent-ink: #0D1A15; --temp: #F28046; --ror: #93ABF2; --warn: #F0A848; --danger: #F07167; --flash: #4A3410; --ov1: #E879F9; --ov2: #A3E635; --ov3: #FDE047;
     color-scheme: dark;
   }
 }
 :root[data-theme="dark"] {
   --bg: #12110E; --surface: #1D1B17; --ink: #F2EEE7; --muted: #A49D93; --line: #37332D; --key: #2A2722;
-  --accent: #7DBFA5; --accent-ink: #0D1A15; --temp: #F28046; --ror: #93ABF2; --warn: #F0A848; --danger: #F07167; --flash: #4A3410; --ov1: #5FD0B8; --ov2: #C79CF0; --ov3: #CDBB95;
+  --accent: #7DBFA5; --accent-ink: #0D1A15; --temp: #F28046; --ror: #93ABF2; --warn: #F0A848; --danger: #F07167; --flash: #4A3410; --ov1: #E879F9; --ov2: #A3E635; --ov3: #FDE047;
   color-scheme: dark;
 }
 * { box-sizing: border-box; }
@@ -196,7 +196,8 @@ table.wires th, table.wires td { text-align: left; padding: 4px 6px; border-bott
 .chip.fault { border-color: var(--danger); } .chip.fault .num { color: var(--danger); font-size: 16px; font-weight: 700; }
 .stage { display: flex; flex-direction: column; gap: 4px; font-size: 12px; color: var(--muted); }
 .stage .band { display: flex; min-height: 30px; border-radius: 6px; overflow: hidden; background: var(--key); }
-.stage .band i { display: flex; align-items: center; justify-content: center; text-align: center; font-style: normal; font-size: 11px; line-height: 1.15; font-weight: 700; color: #fff; min-width: 3.6em; padding: 2px 3px; overflow-wrap: anywhere; }   /* 狭い段階でも文字が切れないよう、折り返す */
+.stage .band i { display: flex; align-items: center; justify-content: center; text-align: center; font-style: normal; font-size: 11px; line-height: 1.15; font-weight: 700; color: #fff; min-width: max-content; padding: 2px 3px; }   /* 名前は折り返さず（名前と時間の 2 行）、帯が細くても文字が切れないよう最小幅は文字の幅 */
+.stage .band i span { white-space: nowrap; }
 .stage .s1 { background: #B7791F; } .stage .s2 { background: #8C4A1A; } .stage .s3 { background: #5B2A10; }
 .stage .row2 { display: flex; justify-content: space-between; gap: 8px; }
 .note button { white-space: nowrap; }
@@ -238,6 +239,7 @@ b.ovb0 { display: inline-block; height: 3px; border-radius: 0; background: repea
 b.ovb1 { display: inline-block; height: 3px; border-radius: 0; background: repeating-linear-gradient(90deg, var(--ov2) 0 2px, transparent 2px 4px); width: 16px; }
 b.ovb2 { display: inline-block; height: 3px; border-radius: 0; background: repeating-linear-gradient(90deg, var(--ov3) 0 7px, transparent 7px 9px, var(--ov3) 9px 11px, transparent 11px 13px); width: 16px; }
 .ovdiff { display: flex; align-items: center; gap: 8px; background: var(--surface); border: 1px solid var(--line); border-radius: 10px; padding: 6px 12px; font-size: 14px; flex-wrap: wrap; }
+.lg .ovrole { font-size: 11px; opacity: .85; }
 .ovdiff .num { font-size: 22px; font-weight: 600; }
 .ovdiff b.ovb0, .ovdiff b.ovb1, .ovdiff b.ovb2 { display: inline-block; height: 3px; width: 18px; border-radius: 0; flex: none; }
 .ov-row { display: grid; grid-template-columns: auto 1fr auto; gap: 10px; align-items: center; padding: 8px 0; border-bottom: 1px solid var(--line); }
@@ -1045,6 +1047,7 @@ function refsPurge(beans, roastId) {
 }
 
 // 時刻 t の値（℃）を折れ線で補間する。自動測定も手入力（sparse）も同じ。範囲外（投入前・排出後）は null
+// 最後の測定点から排出までは、自動は 5 秒、手入力（疎な記録）は lim（300 秒）まで最後の値を使う
 function interpAt(m, key, t) {
   const a = m && m.v && m.v[key]; if (!a || !m.t || !m.t.length || t == null || !Number.isFinite(t)) return null;
   const T = m.t, n = T.length, end = m.dropTime != null ? m.dropTime : T[n - 1];
@@ -1055,42 +1058,70 @@ function interpAt(m, key, t) {
   if (T[j] === t) return a[j];
   let k = lo; while (k < n && a[k] == null) k++;
   const lim = m.sparse ? 300 : 15;
-  if (k >= n || T[k] > end + 1e-9) return t - T[j] <= 5 ? a[j] : null;
+  if (k >= n || T[k] > end + 1e-9) return t - T[j] <= (m.sparse ? lim : 5) ? a[j] : null;
   if (T[k] - T[j] > lim) return null;
   return a[j] + (a[k] - a[j]) * (t - T[j]) / (T[k] - T[j]);
 }
-// from 以降で、値が temp に最初に届いた時刻（折れ線で補間）。from の時点で既に temp 以上、または届かなければ null
+// 探す前に、ベストの曲線をならして右肩上がりにする。左からの累積最大（ゆれの上側）と、右からの累積最小（ゆれの下側）の平均。
+// 手網のように ±8℃ ゆれる記録でも、「ゆれの山で早く届いた」ことにならず、ゆれの真ん中の時刻になる（ゆれのない記録は変わらない）。
+// from から先の測定点（値のあるもの）だけを使い、欠測はとばす
+const SM_W = 15, _smoothMemo = new WeakMap();
+function _risingFrom(m, key, from, v0) {
+  let per = _smoothMemo.get(m); if (!per) { per = new Map(); _smoothMemo.set(m, per); }
+  const ck = key + '|' + from, hit = per.get(ck); if (hit && hit.n === m.t.length) return hit;
+  const a = m.v[key], T = m.t, n = T.length, end = m.dropTime != null ? m.dropTime : Infinity;
+  const ts = [from], vs = [v0];
+  for (let i = 0; i < n; i++) { const t = T[i]; if (t <= from) continue; if (t > end) break; if (a[i] == null) continue; ts.push(t); vs.push(a[i]); }
+  // まず ±15 秒の移動平均を 2 回かけて細かいゆれをならし（手入力のようにまばらな点は、ほぼそのまま）、そのあと上下の累積で右肩上がりにする
+  const k = vs.length; let pv = vs.slice();
+  for (let pass = 0; pass < 2; pass++) {
+    const cs = [0]; for (let i = 0; i < k; i++) cs.push(cs[i] + pv[i]);
+    const nx = new Array(k);
+    for (let i = 0, j0 = 0, j1 = 0; i < k; i++) { while (ts[j0] < ts[i] - SM_W) j0++; while (j1 < k && ts[j1] <= ts[i] + SM_W) j1++; nx[i] = (cs[j1] - cs[j0]) / (j1 - j0); }
+    pv = nx;
+  }
+  pv[0] = v0;
+  const up = new Array(k), lo = new Array(k);
+  let mx = -Infinity; for (let i = 0; i < k; i++) { if (pv[i] > mx) mx = pv[i]; up[i] = mx; }
+  let mn = Infinity; for (let i = k - 1; i >= 0; i--) { if (pv[i] < mn) mn = pv[i]; lo[i] = mn; }
+  const sv = up.map((u, i) => (u + lo[i]) / 2);
+  const out = { n: m.t.length, ts, sv }; per.set(ck, out); return out;
+}
+// from 以降で、値が temp に最初に届いた時刻。ならした曲線（右肩上がり）で探し、欠測（gaps・lim より長い空き）をまたぐ区間は補間しない（またいで届いたときは null）。
+// from の時点で既に temp 以上、または届かなければ null
 function crossTime(m, key, temp, from) {
   const a = m && m.v && m.v[key]; if (!a || temp == null) return null;
-  const T = m.t, n = T.length, end = m.dropTime != null ? m.dropTime : Infinity;
   const v0 = interpAt(m, key, from); if (v0 == null || v0 >= temp) return null;
-  let lo = 0, hi = n; while (lo < hi) { const mid = (lo + hi) >> 1; if (T[mid] <= from) lo = mid + 1; else hi = mid; }
-  let pt = from, pv = v0;
-  for (let i = lo; i < n; i++) {
-    const t = T[i]; if (t > end) break;
-    const v = a[i]; if (v == null) continue;
-    if (v >= temp) return v === pv ? t : pt + (temp - pv) / (v - pv) * (t - pt);
-    pt = t; pv = v;
+  const { ts, sv } = _risingFrom(m, key, from, v0), gaps = m.gaps || [], lim = m.sparse ? 300 : 15;
+  for (let i = 1; i < ts.length; i++) {
+    const pt = ts[i - 1], pv = sv[i - 1], t = ts[i], v = sv[i];
+    const broken = t - pt > lim || gaps.some(g => g[0] < t && g[1] > pt);
+    if (v >= temp) { if (broken) return null; return v === pv ? t : pt + (temp - pv) / (v - pv) * (t - pt); }
   }
   return null;
 }
-// 重ねる記録との差。cur=今の主チャンネルの温度、t=投入からの秒、ref={m: normalizeRecord の結果, tp: その記録の中点の秒|null}
+// 主チャンネルの役割（'bt' | 'et' | 'inlet' …）。無ければ 'bt'
+function primaryRole(m) { const c = m && m.channels && m.channels.find(x => x.key === m.primary); return (c && c.role) || 'bt'; }
+// 重ねる記録との差。cur=今の主チャンネルの温度、t=投入からの秒、ref={m: normalizeRecord の結果, tp: その記録の中点の秒|null, curTp: 今の焙煎の中点の秒|null, curRole: 今の主チャンネルの役割}
 // dTemp=同じ経過時間での温度差（今 − 重ねる記録）。dTime=今の温度に重ねる記録が達した時刻との差（今 − 達した時刻。負なら早い）。
-// 時間差は、重ねる記録の中点以降（中点なしは投入以降）で探し、中点より前は温度差だけ。投入前は何も返さない
+// 時間差は、今の焙煎が中点（自動・手動）を過ぎてから（t >= curTp）。それまで・中点が無い間は温度差だけ。重ねる記録は中点以降（中点なしは投入以降）で探す。投入前は何も返さない。
+// 主チャンネルの役割がちがう記録（豆温度と排気など）は温度が別物なので、差は出さず roleMismatch=true と refRole を返す
 function overlayDiff(cur, t, ref) {
-  const out = { dTemp: null, dTime: null, refTemp: null, refEnd: false, crossT: null };
+  const out = { dTemp: null, dTime: null, refTemp: null, refEnd: false, crossT: null, roleMismatch: false, refRole: null };
   if (cur == null || !Number.isFinite(cur) || t == null || !Number.isFinite(t) || t < 0 || !ref || !ref.m) return out;
   const m = ref.m, key = m.primary, last = m.t.length ? m.t[m.t.length - 1] : 0, end = m.dropTime != null ? m.dropTime : last;
+  out.refRole = primaryRole(m);
+  if (ref.curRole != null && ref.curRole !== out.refRole) { out.roleMismatch = true; return out; }
   if (t > end + 1e-9) { out.refEnd = true; return out; }
   const rt = interpAt(m, key, t); if (rt == null) return out;
   out.refTemp = rt; out.dTemp = cur - rt;
   const from = ref.tp != null && Number.isFinite(ref.tp) ? ref.tp : 0;
-  if (t >= from) { const tc = crossTime(m, key, cur, from); if (tc != null) { out.crossT = tc; out.dTime = t - tc; } }
+  if (ref.curTp != null && Number.isFinite(ref.curTp) && t >= ref.curTp) { const tc = crossTime(m, key, cur, from); if (tc != null) { out.crossT = tc; out.dTime = t - tc; } }
   return out;
 }
 // 焙煎後の見比べの表。a=この記録の stats、bs=重ねる記録の stats の配列。差は「この記録 − 重ねる記録」。ない値は null
 function compareRows(a, bs) {
-  const rows = [['total', '総時間', 'time', s => s.total], ['tp', '中点', 'time', s => s.tp], ['fc', '1ハゼ 時刻', 'time', s => s.fc], ['fcTemp', '1ハゼ 温度', 'temp', s => s.fcTemp],
+  const rows = [['total', '総時間', 'time', s => s.total], ['tp', '中点', 'time', s => s.tp], ['fc', '1ハゼ', 'time', s => s.fc], ['fcTemp', '1ハゼ℃', 'temp', s => s.fcTemp],
     ['dev', '発達時間', 'time', s => s.dev], ['dtr', '発達比率', 'pct', s => s.dtr], ['dropTemp', '排出温度', 'temp', s => s.dropTemp]];
   return rows.map(([key, label, kind, f]) => {
     const av = f(a); const vals = [av], diffs = [null];
@@ -1101,7 +1132,7 @@ function compareRows(a, bs) {
 
 G.RoastCore = { boilPoint, calStats, calClean, trend, removeGap, ptAt, r1, median, withRor, rorInterp: withRor, evTime, stats, normalizeRecord, toV1Points, decimate, validate, valueAt,
   despike, rorLsq, rorCreate, rorPush, rorArm, rorSeries, tpCreate, tpPush, detectCharge,
-  REF_MAX, LABEL_MAX, refsClean, refLabel, refsAdd, refsRemove, refsRename, refsMove, refsPurge, interpAt, crossTime, overlayDiff, compareRows };
+  REF_MAX, LABEL_MAX, refsClean, refLabel, refsAdd, refsRemove, refsRename, refsMove, refsPurge, interpAt, crossTime, primaryRole, overlayDiff, compareRows };
 })(typeof window !== 'undefined' ? window : globalThis);
 // @core-end
 </script>
@@ -1869,22 +1900,29 @@ function refInfo(roastId, preferBeanId) {
   return null;
 }
 const ovLabel = (id, beanId) => { const i = refInfo(id, beanId); if (i) return i.label; const r = roastById(id); return r ? dayOf(r) + ' の記録' : '記録'; };
-// 重ねる記録の一覧 [{id, r, idx, label, m}]。モデルは getModel のキャッシュ。無くなった記録は飛ばす
+// 重ねる記録の一覧 [{id, r, idx, label, m}]。モデルは getModel のキャッシュ。無くなった記録は飛ばす。
+// 1 回の描画で何度も呼ばれるので、記録・ベストが変わらない間は同じ配列を返す
+const _ovSerial = new WeakMap(); let _ovN = 0, _ovMemo = null;
+const _sid = o => { let v = _ovSerial.get(o); if (!v) { v = ++_ovN; _ovSerial.set(o, v); } return v; };
 function ovList(ids, beanId) {
+  const key = (ids || []).map(id => { const r = roastById(id); return r ? _sid(r) + '.' + (r.savedAt || 0) : '-'; }).join(',') + '|' + beanId + '|' + S.beans.map(b => b.id + (b.refs ? JSON.stringify(b.refs) : '')).join(';');
+  if (_ovMemo && _ovMemo.key === key) return _ovMemo.out;
   const out = [];
   (ids || []).forEach(id => { if (out.length >= RoastCore.REF_MAX) return; const r = roastById(id); if (!r) return; let m; try { m = getModel(r); } catch { return; } out.push({ id, r, idx: out.length, label: ovLabel(id, beanId), m }); });
-  return out;
+  _ovMemo = { key, out }; return out;
 }
 function ovTp(o) { try { return stats(o.r).tp; } catch { return null; } }
 const ovShort = (s, n = 6) => { const a = Array.from(String(s)); return a.length > n ? a.slice(0, n - 1).join('') + '…' : a.join(''); };
 const dsign = (x, dp = 1) => (x > 0 ? '+' : x < 0 ? '-' : '±') + Math.abs(x).toFixed(dp);
 const spanText = sec => { const n = Math.round(Math.abs(sec)); return n < 60 ? `${n}秒` : `${Math.floor(n / 60)}分${String(n % 60).padStart(2, '0')}秒`; };
 const dtime = x => (x > 0 ? '+' : x < 0 ? '-' : '±') + fmt(Math.abs(x));
-// 重ねる線・印を描く（drawChart から）
+// 重ねる線・印を描く（drawChart から）。印の近くには短い記号だけ（1ハゼ=「1ハ」、排出=「排」）。名前は凡例にまかせる。
+// 記号は 1ハゼを印の上、排出を印の下に置き、ほかの記号・この記録のイベントや帯の文字（G.occ）と重なるときは段をずらす
+const OV_MARKS = [['fc1', '1ハ', -1], ['drop', '排', 1]];
 function drawOverlays(c, ovs, G) {
-  const { X, Y, YR, w, h, L, R, T, B } = G, body = cssVar('--font-body');
+  const { X, Y, YR, w, h, L, R, T, B, occ } = G, body = G.body, surf = G.surface;
   ovs.forEach(o => {
-    const st = OV_STYLES[o.idx % 3], col = cssVar(st.v), m = o.m, key = m.primary, a = m.v[key]; if (!a) return;
+    const st = OV_STYLES[o.idx % 3], col = G.col[o.idx % 3], m = o.m, key = m.primary, a = m.v[key]; if (!a) return;
     if (G.ror) { // RoR（設定でオン）。うすく、同じ点線
       let pts = []; try { pts = stats(o.r).pts.filter(p => p.ror != null); } catch {}
       if (pts.length) { c.save(); c.setLineDash(st.dash); c.globalAlpha = st.alpha * .55; c.strokeStyle = col; c.lineWidth = 1.5; c.beginPath(); pts.forEach((p, i) => i ? c.lineTo(X(p.t), YR(p.ror)) : c.moveTo(X(p.t), YR(p.ror))); c.stroke(); c.restore(); }
@@ -1892,30 +1930,50 @@ function drawOverlays(c, ovs, G) {
     c.save(); c.setLineDash(st.dash); c.globalAlpha = st.alpha; c.strokeStyle = col; c.lineWidth = st.w; c.lineJoin = 'round'; c.lineCap = 'butt';
     strokeDense(c, m, a, X, Y, false); c.restore();
   });
-  // 1ハゼ・排出の印と名前（線の上に重ねる）
-  c.font = `bold 9px ${body}`; c.textBaseline = 'top';
-  ovs.forEach(o => {
-    const st = OV_STYLES[o.idx % 3], col = cssVar(st.v), nm = ovShort(o.label);
-    [['fc1', '1ハゼ'], ['drop', '排出']].forEach(([type, jp], k) => {
-      const t = evTime(o.r, type); if (t == null) return;
-      const v = RoastCore.interpAt(o.m, o.m.primary, t); if (v == null) return;
-      const x = X(t), y = Y(v);
-      c.save(); c.fillStyle = cssVar('--surface'); c.strokeStyle = col; c.lineWidth = 1.6; c.beginPath(); c.moveTo(x, y - 4); c.lineTo(x + 4, y); c.lineTo(x, y + 4); c.lineTo(x - 4, y); c.closePath(); c.fill(); c.stroke();
-      const ty = T + 10 + o.idx * 10; c.globalAlpha = .45; c.lineWidth = 1; c.beginPath(); c.moveTo(x, y - 5); c.lineTo(x, ty + 1); c.stroke(); c.globalAlpha = 1; c.fillStyle = col; c.textAlign = 'center'; c.fillText(`${nm} ${jp}`, Math.min(Math.max(x, L + 26), w - R - 26), ty); c.restore();   // 名前は枠の上部に 1 記録 1 段で並べ、印から細い線でつなぐ
-    });
+  const FS = 11, FH = 12, placed = [], hit = (r, q) => r.x < q.x + q.w && q.x < r.x + r.w && r.y < q.y + q.h && q.y < r.y + r.h;
+  c.font = `bold ${FS}px ${body}`; c.textBaseline = 'top'; c.textAlign = 'left';
+  const marks = [];
+  ovs.forEach(o => { OV_MARKS.forEach(([type, sym, dir]) => {
+    const t = evTime(o.r, type); if (t == null) return;
+    const v = RoastCore.interpAt(o.m, o.m.primary, t); if (v == null) return;
+    marks.push({ o, type, sym, dir, x: X(t), y: Y(v), col: G.col[o.idx % 3] });
+  }); });
+  marks.sort((p, q) => p.x - q.x);
+  marks.forEach(k => { // 印（ひし形）
+    c.save(); c.fillStyle = surf; c.strokeStyle = k.col; c.lineWidth = 1.8; c.beginPath(); c.moveTo(k.x, k.y - 5); c.lineTo(k.x + 5, k.y); c.lineTo(k.x, k.y + 5); c.lineTo(k.x - 5, k.y); c.closePath(); c.fill(); c.stroke(); c.restore();
   });
+  marks.forEach(k => { // 記号。1ハゼは印の上・排出は印の下から始め、重なるなら 1 段ずつ離す。それでもだめなら反対側
+    const tw = Math.ceil(c.measureText(k.sym).width) + 4, x0 = Math.min(Math.max(k.x - tw / 2, L + 1), w - R - tw - 1);
+    let pick = null;
+    for (const dir of [k.dir, -k.dir]) {
+      for (let lv = 0; lv < 6 && !pick; lv++) {
+        const y = dir < 0 ? k.y - 7 - FH - lv * (FH + 1) : k.y + 7 + lv * (FH + 1), q = { x: x0, y, w: tw, h: FH };
+        if (y < T || y + FH > h - B) continue;
+        if (placed.some(r => hit(r, q)) || (occ || []).some(r => hit(r, q))) continue;
+        pick = q;
+      }
+      if (pick) break;
+    }
+    if (!pick) return;
+    placed.push(pick);
+    c.save(); c.globalAlpha = .88; c.fillStyle = surf; c.fillRect(pick.x, pick.y, pick.w, pick.h); c.globalAlpha = 1; c.fillStyle = k.col; c.fillText(k.sym, pick.x + 2, pick.y + 1); c.restore();
+  });
+  c.canvas._ovLabels = placed; c.canvas._ovOcc = occ || [];   // 試験用: 置いた記号の四角と、よけた文字の四角
 }
 
 /* ---------- chart ---------- */
-function cssVar(n) { return getComputedStyle(document.documentElement).getPropertyValue(n).trim(); }
+let _cssMemo = null;   // drawChart の 1 回の描画の間だけ、読んだ色・書体を覚える
+function cssVar(n) { if (_cssMemo) { if (!(n in _cssMemo)) _cssMemo[n] = getComputedStyle(document.documentElement).getPropertyValue(n).trim(); return _cssMemo[n]; } return getComputedStyle(document.documentElement).getPropertyValue(n).trim(); }
 const hiddenCh = new Set(); // 凡例で隠したチャンネル（'__ror' は RoR の線）
 const ROLE_SHORT = { bt: 'BT', et: 'ET', amb: 'AMB', inlet: 'INLET' };
+const ROLE_JP = { bt: '豆温度', et: '排気', amb: '外気', inlet: '入口' };
 const chShort = c => ROLE_SHORT[c.role] || c.name || c.key;
 const isTok = x => /^\(--/.test(x || '');
 const chColor = c => isTok(c.color) ? cssVar(c.color.slice(1, -1)) : (c.color || '#C2410C');
 const chCss = c => isTok(c.color) ? `var(${c.color.slice(1, -1)})` : esc(c.color || '#C2410C');
 const drawable = (m, c) => c.role !== 'amb' && c.role !== 'off' && !!m.v[c.key];
-function drawChart(cv, r, opts = {}) {
+function drawChart(cv, r, opts = {}) { _cssMemo = {}; try { drawChartBody(cv, r, opts); } finally { _cssMemo = null; } }
+function drawChartBody(cv, r, opts = {}) {
   const w = cv.clientWidth, h = cv.clientHeight; if (!w || !h) return;
   const dpr = window.devicePixelRatio || 1;
   cv.width = Math.round(w * dpr); cv.height = Math.round(h * dpr);
@@ -1947,6 +2005,7 @@ function drawChart(cv, r, opts = {}) {
   const Y = v => T + (1 - (v - yMin) / (yMax - yMin)) * (h - T - B);
   const YR = v => T + (1 - (Math.min(rMax, Math.max(rMin, v)) - rMin) / (rMax - rMin)) * (h - T - B);
   cv._geo = { L, R, T, B, tMin, tMax, w, h };
+  const occ = []; // 文字のある四角（重ねる記号がよける）。{x, y, w, h}
   c.font = `11px ${cssVar('--font-num')}`; c.lineWidth = 1;
   // grid
   c.strokeStyle = C.line; c.fillStyle = C.muted; c.textBaseline = 'middle';
@@ -1966,7 +2025,7 @@ function drawChart(cv, r, opts = {}) {
   // 急上昇・急降下の区間（自動測定は点ごとの丸ではなく帯で示す）
   if (!m.sparse && !prev) {
     let s0 = null, kind = null; c.font = `bold 10px ${cssVar('--font-body')}`;
-    const endBand = tEnd => { if (s0 == null) return; const x0 = X(s0), x1 = Math.max(X(tEnd), x0 + 2); c.save(); c.globalAlpha = .2; c.fillStyle = C.warn; c.fillRect(x0, T, x1 - x0, h - T - B); c.restore(); c.fillStyle = C.warn; c.textAlign = 'left'; c.textBaseline = 'top'; c.fillText(kind === 'flick' ? '急上昇' : '急降下', x0 + 2, T + 2); s0 = null; };
+    const endBand = tEnd => { if (s0 == null) return; const x0 = X(s0), x1 = Math.max(X(tEnd), x0 + 2); c.save(); c.globalAlpha = .2; c.fillStyle = C.warn; c.fillRect(x0, T, x1 - x0, h - T - B); c.restore(); c.fillStyle = C.warn; c.textAlign = 'left'; c.textBaseline = 'top'; const bt = kind === 'flick' ? '急上昇' : '急降下'; c.fillText(bt, x0 + 2, T + 2); occ.push({ x: x0 + 1, y: T + 1, w: Math.ceil(c.measureText(bt).width) + 2, h: 12 }); s0 = null; };
     pts.forEach(p => { if (p.flag) { if (s0 == null || kind !== p.flag) { endBand(p.t); s0 = p.t; kind = p.flag; } } else endBand(p.t); });
     endBand(pts.length ? pts[pts.length - 1].t : 0);
   }
@@ -1975,16 +2034,16 @@ function drawChart(cv, r, opts = {}) {
     if (!EV[e.type]) return;
     const x = X(e.t); c.save(); c.setLineDash([4, 3]); c.strokeStyle = C.muted; c.beginPath(); c.moveTo(x, T); c.lineTo(x, h - B); c.stroke(); c.restore();
     c.fillStyle = C.ink; c.textAlign = 'center'; c.textBaseline = 'top'; c.font = `bold 11px ${cssVar('--font-body')}`;
-    c.fillText(EV[e.type].short, Math.min(Math.max(x, L + 12), w - R - 12), i % 2 ? 9 : 0);
+    const ex = Math.min(Math.max(x, L + 12), w - R - 12), ey = i % 2 ? 9 : 0, ew = Math.ceil(c.measureText(EV[e.type].short).width) + 2; c.fillText(EV[e.type].short, ex, ey); occ.push({ x: ex - ew / 2, y: ey, w: ew, h: 12 });
   });
   // setting changes (small ticks along the bottom)
   c.font = `10px ${cssVar('--font-body')}`;
   (prev ? [] : (r.changes || [])).forEach((ch, i) => {
     const x = X(ch.t); c.fillStyle = C.muted; c.beginPath(); c.moveTo(x, h - B); c.lineTo(x - 4, h - B - 7); c.lineTo(x + 4, h - B - 7); c.closePath(); c.fill();
-    c.textAlign = 'center'; c.textBaseline = 'bottom'; c.fillText(changeShort(ch), Math.min(Math.max(x, L + 10), w - R - 10), h - B - 8 - (i % 2) * 11);
+    c.textAlign = 'center'; c.textBaseline = 'bottom'; const cx2 = Math.min(Math.max(x, L + 10), w - R - 10), cy2 = h - B - 8 - (i % 2) * 11, cs = changeShort(ch), cw = Math.ceil(c.measureText(cs).width) + 2; c.fillText(cs, cx2, cy2); occ.push({ x: cx2 - cw / 2, y: cy2 - 11, w: cw, h: 12 });
   });
   // 重ねる記録（点線。投入 t=0 でそろえてある）。主チャンネルの線より下に描く
-  if (ovs.length) drawOverlays(c, ovs, { X, Y, YR, w, h, L, R, T, B, ror: !!settings().overlayRor && !hiddenCh.has('__ror') });
+  if (ovs.length) drawOverlays(c, ovs, { X, Y, YR, w, h, L, R, T, B, occ, body: cssVar('--font-body'), surface: cssVar('--surface'), col: OV_STYLES.map(q => cssVar(q.v)), ror: !!settings().overlayRor && !hiddenCh.has('__ror') });
   // RoR line（主チャンネル）
   const rp = hiddenCh.has('__ror') || prev ? [] : pts.filter(p => p.ror != null);
   if (rp.length) {
@@ -2061,7 +2120,8 @@ function legendHtml(m, ovs) {
   });
   const roff = hiddenCh.has('__ror');
   items.push(`<button type="button" class="lg${roff ? ' off' : ''}" data-lg="__ror" aria-pressed="${!roff}"><b style="background:var(--ror)"></b>RoR</button>`);
-  (ovs || []).forEach(o => { const off = hiddenCh.has('ov:' + o.id); items.push(`<button type="button" class="lg ov${off ? ' off' : ''}" data-lg="ov:${esc(o.id)}" aria-pressed="${!off}" title="重ねる記録"><b class="ovb${o.idx % 3}"></b>${esc(o.label)}</button>`); });
+  const myRole = RoastCore.primaryRole(m);
+  (ovs || []).forEach(o => { const off = hiddenCh.has('ov:' + o.id), rr = RoastCore.primaryRole(o.m), rl = rr !== myRole ? `<span class="ovrole">（${esc(ROLE_JP[rr] || rr)}）</span>` : ''; items.push(`<button type="button" class="lg ov${off ? ' off' : ''}" data-lg="ov:${esc(o.id)}" aria-pressed="${!off}" title="重ねる記録"><b class="ovb${o.idx % 3}"></b>${esc(o.label)}${rl}</button>`); });
   return items.join('');
 }
 function paintDetailChart(r) {
@@ -2451,7 +2511,8 @@ function stageHtml(d, t) {
   const fc = evTime(d, 'fc1'); let dry = evTime(d, 'dry'), est = false;
   if (dry == null && S.live && S.live.dryEst != null && (fc == null || S.live.dryEst <= fc)) { dry = S.live.dryEst; est = true; }
   const a = dry != null ? dry : fc != null ? fc : t, b = dry != null ? (fc != null ? fc - dry : t - dry) : 0, c = fc != null ? t - fc : 0;
-  const seg = (cls, name, sec, e) => sec > 0 ? `<i class="${cls}${e ? ' est' : ''}" style="flex:${sec} 1 0"><span>${name}${e ? '（推定）' : ''}<br>${fmt(sec)}</span></i>` : '';
+  const tot = a + b + c;   // 帯が細いときは「（推定）」を省く（3 行に折れないように。推定は縞と下の注で分かる）
+  const seg = (cls, name, sec, e) => sec > 0 ? `<i class="${cls}${e ? ' est' : ''}" style="flex:${sec} 1 0"><span>${name}${e && sec / tot >= .34 ? '（推定）' : ''}<br>${fmt(sec)}</span></i>` : '';
   const dtr = fc != null && t > 0 ? r1((t - fc) / t * 100) : null;
   const pc = d.channels && d.channels.find(x => x.key === d.primary), thr = Number(settings().dryEstTemp) || 150;
   const note = est ? `乾燥の終わりは ${pc ? chShort(pc) : ''} ${thr}℃ 到達で推定（黄色化ボタンで確定）` : '乾燥 → メイラード → 発達';
@@ -3469,8 +3530,14 @@ function bestSheet(r, bean, refs) {
 // 豆の refs を書き換えて保存する（canSave を通ったときだけ）
 async function saveRefs(bean, refs, msg) {
   if (!canSave()) return false;
+  const had = Object.prototype.hasOwnProperty.call(bean, 'refs'), prev = bean.refs;
   bean.refs = refs;
-  const ok = await Store.put('beans', bean.id, bean); savedToast(ok, msg); return ok;
+  let ok = false; try { ok = await Store.put('beans', bean.id, bean); } catch { ok = false; }
+  // どこにも保存できなかったとき（読み込めていない・端末にも書けない）は、画面の豆も元に戻す。
+  // 通信だけ失敗したときは端末に保存して送信待ちに積んであるので、そのまま（戻すと送信待ちの中身とずれる）
+  const lost = !ok && (Store.lastErr === 'noload' || Store.lastErr === 'nowhere' || (Store.lastErr === 'quota' && Store.mode !== 'cloud'));
+  if (lost) { if (had) bean.refs = prev; else delete bean.refs; }
+  savedToast(ok, msg); return ok;
 }
 async function bestAdd() {
   const r = curRoast(); if (!r) return;
@@ -3531,20 +3598,25 @@ function renderBestBox(r) {
   box.hidden = !on; if (!on) { box.innerHTML = ''; return; }
   const ovs = ovList(others, r.beanId), me = stats(r), sts = ovs.map(o => stats(o.r));
   const rows = RoastCore.compareRows(me, sts);
+  const myRole = RoastCore.primaryRole(getModel(r)), mis = ovs.map(o => RoastCore.primaryRole(o.m) !== myRole);   // 主チャンネルの役割がちがう記録は、温度の差を出さない
+  rows.forEach(row => { if (row.kind === 'temp') mis.forEach((x, i) => { if (x) row.diffs[i + 1] = null; }); });
   const fv = (k, v) => v == null ? '—' : k === 'time' ? fmt(v) : k === 'pct' ? v.toFixed(1) + '%' : v.toFixed(1) + '℃';
   const fd = (k, d) => d == null ? '' : d === 0 ? '±0' : k === 'time' ? dtime(d) : dsign(d) + (k === 'pct' ? '%' : '℃');
-  box.innerHTML = `<h3>ベストとの見比べ</h3><div class="table-wrap"><table class="cmp" id="cmpTable"><thead><tr><th></th><th>この記録</th>${ovs.map(o => `<th title="${esc(o.label)}"><b class="ovb${o.idx % 3}" style="width:12px;margin-right:3px;vertical-align:middle"></b>${esc(ovShort(o.label, 5))}</th>`).join('')}</tr></thead><tbody>` +
+  box.innerHTML = `<h3>ベストとの見比べ</h3><div class="table-wrap"><table class="cmp" id="cmpTable"><thead><tr><th></th><th>この記録</th>${ovs.map(o => `<th title="${esc(o.label)}"><b class="ovb${o.idx % 3}" style="width:12px;margin-right:3px;vertical-align:middle"></b>${esc(ovShort(o.label, 5))}${mis[o.idx] ? '<br><span class="small muted">' + esc(ROLE_JP[RoastCore.primaryRole(o.m)] || '') + '</span>' : ''}</th>`).join('')}</tr></thead><tbody>` +
     rows.map(row => `<tr data-k="${row.key}"><td>${esc(row.label)}</td>` + row.vals.map((v, i) => `<td><div class="cv">${fv(row.kind, v)}</div><div class="cd">${i ? '差 ' + (fd(row.kind, row.diffs[i]) || '—') : ''}</div></td>`).join('') + '</tr>').join('') +
-    `</tbody></table></div><div class="small muted">差は「この記録 − ベスト」です。＋はこの記録のほうが大きい値（時間なら遅い）。グラフの点線がベストです（名前をタップで表示を切り替え）。</div>`;
+    `</tbody></table></div><div class="small muted">差は「この記録 − ベスト」です。＋はこの記録のほうが大きい値（時間なら遅い）。グラフの点線がベストです（名前をタップで表示を切り替え）。</div>` +
+    (mis.some(Boolean) ? `<div class="small muted" id="cmpRoleNote">${esc(ovs.filter((o, i) => mis[i]).map(o => ovShort(o.label, 8)).join('・'))} は${esc(ROLE_JP[RoastCore.primaryRole(ovs[mis.indexOf(true)].m)] || '別の温度')}の記録のため、温度の差は出しません。</div>` : '');
 }
 // 焙煎中のゲージの下: メインの重ねる記録との差
 function paintOvDiff(d, cur, t) {
   const el = $('#ovDiff'); if (!el) return;
   const o = d && d.startedAt && cur != null && t != null ? ovList(d.overlay, d.beanId)[0] : null;
   if (!o) { if (!el.hidden) el.hidden = true; return; }
-  const df = RoastCore.overlayDiff(cur, t, { m: o.m, tp: ovTp(o) });
+  const cpc = d.channels && d.channels.find(x => x.key === d.primary);
+  const df = RoastCore.overlayDiff(cur, t, { m: o.m, tp: ovTp(o), curTp: evTime(d, 'tp'), curRole: (cpc && cpc.role) || 'et' });
   let html;
-  if (df.refEnd) html = `<b class="ovb${o.idx % 3}"></b><span><b>${esc(o.label)}</b> は ${fmt(dropOf(o.r))} で排出しています</span>`;
+  if (df.roleMismatch) html = `<b class="ovb${o.idx % 3}"></b><span><b>${esc(o.label)}</b> <span class="muted">（${esc(ROLE_JP[df.refRole] || df.refRole)}の記録のため差は出しません）</span></span>`;
+  else if (df.refEnd) html = `<b class="ovb${o.idx % 3}"></b><span><b>${esc(o.label)}</b> は ${fmt(dropOf(o.r))} で排出しています</span>`;
   else if (df.dTemp == null) html = '';
   else {
     const dt = df.dTime == null ? '' : Math.abs(df.dTime) < 1 ? '（ほぼ同じ時刻）' : `（${spanText(df.dTime)}${df.dTime < 0 ? '早い' : '遅い'}）`;
