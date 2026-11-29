@@ -21,6 +21,7 @@
   --warn: #A85A00;
   --danger: #B42318;
   --flash: #FFE7C2;
+  --ov1: #0F7B6C; --ov2: #8A3FB0; --ov3: #7A6A4F;   /* 重ねる記録の線（点線の種類もちがう） */
   --font-num: "Barlow Condensed", "Arial Narrow", system-ui, sans-serif;
   --font-head: "Zen Kaku Gothic New", "Hiragino Sans", "Noto Sans JP", "Yu Gothic UI", sans-serif;
   --font-body: "Hiragino Sans", "Noto Sans JP", "Yu Gothic UI", "Meiryo", system-ui, sans-serif;
@@ -28,13 +29,13 @@
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme="light"]) {
     --bg: #12110E; --surface: #1D1B17; --ink: #F2EEE7; --muted: #A49D93; --line: #37332D; --key: #2A2722;
-    --accent: #7DBFA5; --accent-ink: #0D1A15; --temp: #F28046; --ror: #93ABF2; --warn: #F0A848; --danger: #F07167; --flash: #4A3410;
+    --accent: #7DBFA5; --accent-ink: #0D1A15; --temp: #F28046; --ror: #93ABF2; --warn: #F0A848; --danger: #F07167; --flash: #4A3410; --ov1: #5FD0B8; --ov2: #C79CF0; --ov3: #CDBB95;
     color-scheme: dark;
   }
 }
 :root[data-theme="dark"] {
   --bg: #12110E; --surface: #1D1B17; --ink: #F2EEE7; --muted: #A49D93; --line: #37332D; --key: #2A2722;
-  --accent: #7DBFA5; --accent-ink: #0D1A15; --temp: #F28046; --ror: #93ABF2; --warn: #F0A848; --danger: #F07167; --flash: #4A3410;
+  --accent: #7DBFA5; --accent-ink: #0D1A15; --temp: #F28046; --ror: #93ABF2; --warn: #F0A848; --danger: #F07167; --flash: #4A3410; --ov1: #5FD0B8; --ov2: #C79CF0; --ov3: #CDBB95;
   color-scheme: dark;
 }
 * { box-sizing: border-box; }
@@ -232,6 +233,37 @@ a.btn { display: inline-flex; align-items: center; text-decoration: none; color:
 .dg-msg.ok { color: var(--accent); } .dg-msg.bad { color: var(--danger); } .dg-msg.warn { color: var(--warn); }
 .finds { margin: 0; padding-left: 1.2em; display: flex; flex-direction: column; gap: 6px; font-size: 14px; }
 .finds li.bad { color: var(--danger); font-weight: 600; }
+/* ベスト・重ね表示（A6） */
+b.ovb0 { display: inline-block; height: 3px; border-radius: 0; background: repeating-linear-gradient(90deg, var(--ov1) 0 5px, transparent 5px 8px); width: 16px; }
+b.ovb1 { display: inline-block; height: 3px; border-radius: 0; background: repeating-linear-gradient(90deg, var(--ov2) 0 2px, transparent 2px 4px); width: 16px; }
+b.ovb2 { display: inline-block; height: 3px; border-radius: 0; background: repeating-linear-gradient(90deg, var(--ov3) 0 7px, transparent 7px 9px, var(--ov3) 9px 11px, transparent 11px 13px); width: 16px; }
+.ovdiff { display: flex; align-items: center; gap: 8px; background: var(--surface); border: 1px solid var(--line); border-radius: 10px; padding: 6px 12px; font-size: 14px; flex-wrap: wrap; }
+.ovdiff .num { font-size: 22px; font-weight: 600; }
+.ovdiff b.ovb0, .ovdiff b.ovb1, .ovdiff b.ovb2 { display: inline-block; height: 3px; width: 18px; border-radius: 0; flex: none; }
+.ov-row { display: grid; grid-template-columns: auto 1fr auto; gap: 10px; align-items: center; padding: 8px 0; border-bottom: 1px solid var(--line); }
+.ov-row:last-child { border-bottom: 0; }
+.ov-row input { width: 22px; height: 22px; min-height: 0; padding: 0; accent-color: var(--accent); }
+.ov-row .ov-t { display: flex; flex-direction: column; min-width: 0; overflow-wrap: anywhere; }
+.ov-row .ov-t .small { font-family: var(--font-num); font-size: 14px; }
+.ov-row .tag { margin: 0; }
+.ov-pick summary { cursor: pointer; font-weight: 700; color: var(--accent); padding: 6px 0; }
+.bean-item.bi-col { flex-direction: column; align-items: stretch; }
+ul.bests { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; border-left: 3px solid var(--line); }
+ul.bests li { padding: 6px 0 6px 10px; display: flex; flex-direction: column; gap: 4px; }
+ul.bests li + li { border-top: 1px solid var(--line); }
+ul.bests .bm { font-family: var(--font-num); font-size: 14px; color: var(--muted); }
+ul.bests .row .link, ul.bests .row .btn { min-height: 36px; padding: 2px 8px; font-size: 13px; }
+.best-now { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.sheet .radios { display: flex; flex-direction: column; gap: 6px; }
+.sheet .radios label { display: flex; gap: 8px; align-items: center; font-size: 14px; border: 1px solid var(--line); border-radius: 8px; padding: 8px 10px; }
+.sheet .radios input { width: auto; min-height: 0; }
+table.cmp { border-collapse: collapse; width: 100%; font-size: 13px; table-layout: fixed; }
+table.cmp th { text-align: right; font-weight: 600; font-size: 11px; color: var(--muted); padding: 4px 3px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+table.cmp th:first-child, table.cmp td:first-child { text-align: left; width: 5.6em; }
+table.cmp td { padding: 5px 3px; border-top: 1px solid var(--line); text-align: right; vertical-align: top; }
+table.cmp td:first-child { color: var(--muted); font-size: 12px; }
+table.cmp .cv { font-family: var(--font-num); font-size: 17px; font-weight: 600; font-variant-numeric: tabular-nums; line-height: 1.15; }
+table.cmp .cd { font-family: var(--font-num); font-size: 13px; color: var(--muted); font-variant-numeric: tabular-nums; }
 @media (prefers-reduced-motion: reduce) { * { transition: none !important; } .key:active, .ev:active, .seg button:active { transform: none; } }
 </style>
 
@@ -274,6 +306,15 @@ a.btn { display: inline-flex; align-items: center; text-decoration: none; color:
         <div class="field"><label class="label" for="suDegree">目標の焙煎度</label><select id="suDegree"></select></div>
       </div>
     </div>
+    <div class="panel" id="suOv" hidden>
+      <h3>重ねる記録（最大3つ）</h3>
+      <p class="small muted" style="margin:0">焙煎中のグラフに点線で重ね、ゲージの下に差を出します。最初に選んだ記録が「メイン」で、差はメインとの比べです。</p>
+      <div id="suOvBest"></div>
+      <details class="ov-pick" id="suOvMore"><summary>その他の記録から選ぶ</summary>
+        <label class="chk"><input type="checkbox" id="suOvAll"> ほかの豆の記録も出す</label>
+        <div id="suOvOther"></div>
+      </details>
+    </div>
     <div class="panel" id="suMeas" hidden>
       <h3>測定</h3>
       <div class="small" id="suConn"></div>
@@ -315,6 +356,7 @@ a.btn { display: inline-flex; align-items: center; text-decoration: none; color:
       <div class="gauge ror" id="gRorBox"><span class="label">RoR ℃/分</span><span class="v" id="gRor">—</span><span class="ror-note" id="gRorNote"></span></div>
     </div>
     <div class="chips" id="gChips" hidden></div>
+    <div class="ovdiff" id="ovDiff" hidden aria-live="off"></div>
     <div class="stage" id="stageBand" hidden></div>
     <div class="countdown" id="countdown"><span id="cdText">投入でタイマーが動き出します</span><div class="bar"><i id="cdBar"></i></div></div>
     <div class="chart-box">
@@ -360,6 +402,8 @@ a.btn { display: inline-flex; align-items: center; text-decoration: none; color:
       <div class="cursor-read" id="detailCursor" aria-live="polite"><span class="small muted">グラフをなぞると、その時刻の温度が読めます</span></div>
       <div class="legend" id="detailLegend"><span><b style="background:var(--temp)"></b>排気温度</span><span><b style="background:var(--ror)"></b>RoR</span></div>
     </div>
+    <div class="panel" id="dBest"></div>
+    <div class="panel" id="dCmp" hidden></div>
     <div class="panel"><h3>イベントと設定変更</h3><ul class="timeline" id="dTimeline"></ul></div>
     <div class="panel" id="dMemoBox"></div>
     <div class="panel">
@@ -506,6 +550,7 @@ a.btn { display: inline-flex; align-items: center; text-decoration: none; color:
       <div class="field"><span class="label">なめらかさ（EMA の時定数）</span>
         <div class="seg" id="sSmooth"><button type="button" data-v="0">0秒</button><button type="button" data-v="5">5秒</button><button type="button" data-v="10">10秒</button></div></div>
       <label class="chk"><input type="checkbox" id="sShowEt"> ET の RoR も表示する</label>
+      <label class="chk"><input type="checkbox" id="sOvRor"> 重ねる記録の RoR も点線で重ねる（初期はオフ）</label>
       <label class="chk"><input type="checkbox" id="sFlagBeep"> 急上昇・急降下のとき音を鳴らす</label>
     </div>
     <div class="panel">
@@ -958,8 +1003,105 @@ function removeGap(gaps, t) {
   return out;
 }
 
+/* ---- 豆ごとのベスト（refs）と重ね表示の計算（A6）---- */
+// refs: 豆の `refs:[{roastId,label,addedAt}]`（最大 REF_MAX、先頭がメイン）。label が空なら表示は「ベスト{位置}」。未知の項目は残す
+const REF_MAX = 3, LABEL_MAX = 20;
+const cutLabel = s => Array.from(String(s == null ? '' : s).trim()).slice(0, LABEL_MAX).join('');
+function refsClean(list) {
+  const out = [], seen = new Set();
+  (Array.isArray(list) ? list : []).forEach(x => {
+    if (!x || typeof x !== 'object' || typeof x.roastId !== 'string' || !x.roastId || seen.has(x.roastId)) return;
+    seen.add(x.roastId);
+    out.push({ ...x, label: cutLabel(x.label), addedAt: Number.isFinite(x.addedAt) ? x.addedAt : 0 });
+  });
+  return out.slice(0, REF_MAX);
+}
+const refLabel = (ref, idx) => (ref && ref.label) || 'ベスト' + (idx + 1);
+// 追加。満杯のときは replaceIdx（入れ替える位置 0..）が要る。戻り値 {ok, refs, reason('dup'|'full'|'badIndex'|'noRoast'), replaced}。入力は変えない
+function refsAdd(refs, roastId, label, addedAt, replaceIdx) {
+  const cur = refsClean(refs);
+  if (!roastId || typeof roastId !== 'string') return { ok: false, refs: cur, reason: 'noRoast' };
+  if (cur.some(x => x.roastId === roastId)) return { ok: false, refs: cur, reason: 'dup' };
+  const item = { roastId, label: cutLabel(label), addedAt: Number.isFinite(addedAt) ? addedAt : Date.now() };
+  if (cur.length < REF_MAX && replaceIdx == null) return { ok: true, refs: cur.concat([item]), replaced: null };
+  if (replaceIdx == null) return { ok: false, refs: cur, reason: 'full' };
+  if (!Number.isInteger(replaceIdx) || replaceIdx < 0 || replaceIdx >= cur.length) return { ok: false, refs: cur, reason: 'badIndex' };
+  const out = cur.slice(); const replaced = out[replaceIdx]; out[replaceIdx] = item;
+  return { ok: true, refs: out, replaced };
+}
+const refsRemove = (refs, roastId) => refsClean(refs).filter(x => x.roastId !== roastId);
+const refsRename = (refs, roastId, label) => refsClean(refs).map(x => x.roastId === roastId ? { ...x, label: cutLabel(label) } : x);
+// dir=-1 で 1つ前（メインに近く）、+1 で 1つ後ろ
+function refsMove(refs, roastId, dir) {
+  const out = refsClean(refs), i = out.findIndex(x => x.roastId === roastId), j = i + (dir < 0 ? -1 : 1);
+  if (i < 0 || j < 0 || j >= out.length) return out;
+  const t = out[i]; out[i] = out[j]; out[j] = t; return out;
+}
+// 記録を削除したとき、どの豆の refs からも外す。beans の refs を直接書き換え、変わった豆の配列を返す
+function refsPurge(beans, roastId) {
+  const changed = [];
+  (beans || []).forEach(b => { if (b && Array.isArray(b.refs) && b.refs.some(x => x && x.roastId === roastId)) { b.refs = refsClean(b.refs).filter(x => x.roastId !== roastId); changed.push(b); } });
+  return changed;
+}
+
+// 時刻 t の値（℃）を折れ線で補間する。自動測定も手入力（sparse）も同じ。範囲外（投入前・排出後）は null
+function interpAt(m, key, t) {
+  const a = m && m.v && m.v[key]; if (!a || !m.t || !m.t.length || t == null || !Number.isFinite(t)) return null;
+  const T = m.t, n = T.length, end = m.dropTime != null ? m.dropTime : T[n - 1];
+  if (t > end + 1e-9 || t < T[0] - 1e-9) return null;
+  let lo = 0, hi = n; while (lo < hi) { const mid = (lo + hi) >> 1; if (T[mid] <= t) lo = mid + 1; else hi = mid; }
+  let j = lo - 1; if (j < 0) return null;
+  while (j >= 0 && a[j] == null) j--; if (j < 0) return null;
+  if (T[j] === t) return a[j];
+  let k = lo; while (k < n && a[k] == null) k++;
+  const lim = m.sparse ? 300 : 15;
+  if (k >= n || T[k] > end + 1e-9) return t - T[j] <= 5 ? a[j] : null;
+  if (T[k] - T[j] > lim) return null;
+  return a[j] + (a[k] - a[j]) * (t - T[j]) / (T[k] - T[j]);
+}
+// from 以降で、値が temp に最初に届いた時刻（折れ線で補間）。from の時点で既に temp 以上、または届かなければ null
+function crossTime(m, key, temp, from) {
+  const a = m && m.v && m.v[key]; if (!a || temp == null) return null;
+  const T = m.t, n = T.length, end = m.dropTime != null ? m.dropTime : Infinity;
+  const v0 = interpAt(m, key, from); if (v0 == null || v0 >= temp) return null;
+  let lo = 0, hi = n; while (lo < hi) { const mid = (lo + hi) >> 1; if (T[mid] <= from) lo = mid + 1; else hi = mid; }
+  let pt = from, pv = v0;
+  for (let i = lo; i < n; i++) {
+    const t = T[i]; if (t > end) break;
+    const v = a[i]; if (v == null) continue;
+    if (v >= temp) return v === pv ? t : pt + (temp - pv) / (v - pv) * (t - pt);
+    pt = t; pv = v;
+  }
+  return null;
+}
+// 重ねる記録との差。cur=今の主チャンネルの温度、t=投入からの秒、ref={m: normalizeRecord の結果, tp: その記録の中点の秒|null}
+// dTemp=同じ経過時間での温度差（今 − 重ねる記録）。dTime=今の温度に重ねる記録が達した時刻との差（今 − 達した時刻。負なら早い）。
+// 時間差は、重ねる記録の中点以降（中点なしは投入以降）で探し、中点より前は温度差だけ。投入前は何も返さない
+function overlayDiff(cur, t, ref) {
+  const out = { dTemp: null, dTime: null, refTemp: null, refEnd: false, crossT: null };
+  if (cur == null || !Number.isFinite(cur) || t == null || !Number.isFinite(t) || t < 0 || !ref || !ref.m) return out;
+  const m = ref.m, key = m.primary, last = m.t.length ? m.t[m.t.length - 1] : 0, end = m.dropTime != null ? m.dropTime : last;
+  if (t > end + 1e-9) { out.refEnd = true; return out; }
+  const rt = interpAt(m, key, t); if (rt == null) return out;
+  out.refTemp = rt; out.dTemp = cur - rt;
+  const from = ref.tp != null && Number.isFinite(ref.tp) ? ref.tp : 0;
+  if (t >= from) { const tc = crossTime(m, key, cur, from); if (tc != null) { out.crossT = tc; out.dTime = t - tc; } }
+  return out;
+}
+// 焙煎後の見比べの表。a=この記録の stats、bs=重ねる記録の stats の配列。差は「この記録 − 重ねる記録」。ない値は null
+function compareRows(a, bs) {
+  const rows = [['total', '総時間', 'time', s => s.total], ['tp', '中点', 'time', s => s.tp], ['fc', '1ハゼ 時刻', 'time', s => s.fc], ['fcTemp', '1ハゼ 温度', 'temp', s => s.fcTemp],
+    ['dev', '発達時間', 'time', s => s.dev], ['dtr', '発達比率', 'pct', s => s.dtr], ['dropTemp', '排出温度', 'temp', s => s.dropTemp]];
+  return rows.map(([key, label, kind, f]) => {
+    const av = f(a); const vals = [av], diffs = [null];
+    (bs || []).forEach(b => { const bv = f(b); vals.push(bv); diffs.push(av != null && bv != null ? (kind === 'time' ? Math.round(av - bv) : r1(av - bv)) : null); });
+    return { key, label, kind, vals, diffs };
+  });
+}
+
 G.RoastCore = { boilPoint, calStats, calClean, trend, removeGap, ptAt, r1, median, withRor, rorInterp: withRor, evTime, stats, normalizeRecord, toV1Points, decimate, validate, valueAt,
-  despike, rorLsq, rorCreate, rorPush, rorArm, rorSeries, tpCreate, tpPush, detectCharge };
+  despike, rorLsq, rorCreate, rorPush, rorArm, rorSeries, tpCreate, tpPush, detectCharge,
+  REF_MAX, LABEL_MAX, refsClean, refLabel, refsAdd, refsRemove, refsRename, refsMove, refsPurge, interpAt, crossTime, overlayDiff, compareRows };
 })(typeof window !== 'undefined' ? window : globalThis);
 // @core-end
 </script>
@@ -996,6 +1138,7 @@ const DEFAULTS = {
     { key: 'c3', enabled: false, role: 'amb', name: '外気温', color: '#6B7280', offset: 0 }],
   roasterType: 'drum',
   rorWindowAuto: null, rorSmooth: 5, showEtRor: false,   // rorWindowAuto が空なら、ドラム 30 秒・手網 60 秒
+  overlayRor: false,   // 焙煎中・見比べのグラフに、重ねる記録の RoR も点線で出すか
   autoCharge: true, autoTP: true, autoDropHint: null, flagBeep: true,   // autoDropHint が null なら、ドラムはオン・手網はオフ（手網は振りで温度が大きく揺れるため）
   mains: 50, ampAvg: 4,
   dryEstTemp: 150, altitude: 0,   // 黄色化ボタンが押されていないとき、BT がこの温度に着いたら乾燥の終わりと推定する
@@ -1712,6 +1855,57 @@ function confirmSheet(msg, okLabel, danger, cancelLabel, id) {
   });
 }
 
+/* ---------- ベスト（豆ごとの refs）と重ね表示（A6）---------- */
+const refsOf = b => RoastCore.refsClean(b && b.refs);
+const roastById = id => S.roasts.find(r => r.id === id);
+const beanOf = r => (r && r.beanId ? S.beans.find(b => b.id === r.beanId) : null) || null;
+const dayOf = r => fmtDate(r.startedAt).split(' ')[0];
+const dropOf = r => (r.dropTime != null ? r.dropTime : evTime(r, 'drop'));
+const OV_STYLES = [{ dash: [7, 4], alpha: .95, w: 2, v: '--ov1' }, { dash: [2, 3], alpha: .85, w: 2.4, v: '--ov2' }, { dash: [10, 3, 2, 3], alpha: .7, w: 2, v: '--ov3' }];
+// この記録が登録されているベスト（豆・位置）。preferBeanId の豆を先に見る
+function refInfo(roastId, preferBeanId) {
+  const beans = S.beans.slice().sort((a, b) => (b.id === preferBeanId) - (a.id === preferBeanId));
+  for (const bean of beans) { const refs = refsOf(bean), idx = refs.findIndex(x => x.roastId === roastId); if (idx >= 0) return { bean, refs, idx, ref: refs[idx], label: RoastCore.refLabel(refs[idx], idx) }; }
+  return null;
+}
+const ovLabel = (id, beanId) => { const i = refInfo(id, beanId); if (i) return i.label; const r = roastById(id); return r ? dayOf(r) + ' の記録' : '記録'; };
+// 重ねる記録の一覧 [{id, r, idx, label, m}]。モデルは getModel のキャッシュ。無くなった記録は飛ばす
+function ovList(ids, beanId) {
+  const out = [];
+  (ids || []).forEach(id => { if (out.length >= RoastCore.REF_MAX) return; const r = roastById(id); if (!r) return; let m; try { m = getModel(r); } catch { return; } out.push({ id, r, idx: out.length, label: ovLabel(id, beanId), m }); });
+  return out;
+}
+function ovTp(o) { try { return stats(o.r).tp; } catch { return null; } }
+const ovShort = (s, n = 6) => { const a = Array.from(String(s)); return a.length > n ? a.slice(0, n - 1).join('') + '…' : a.join(''); };
+const dsign = (x, dp = 1) => (x > 0 ? '+' : x < 0 ? '-' : '±') + Math.abs(x).toFixed(dp);
+const spanText = sec => { const n = Math.round(Math.abs(sec)); return n < 60 ? `${n}秒` : `${Math.floor(n / 60)}分${String(n % 60).padStart(2, '0')}秒`; };
+const dtime = x => (x > 0 ? '+' : x < 0 ? '-' : '±') + fmt(Math.abs(x));
+// 重ねる線・印を描く（drawChart から）
+function drawOverlays(c, ovs, G) {
+  const { X, Y, YR, w, h, L, R, T, B } = G, body = cssVar('--font-body');
+  ovs.forEach(o => {
+    const st = OV_STYLES[o.idx % 3], col = cssVar(st.v), m = o.m, key = m.primary, a = m.v[key]; if (!a) return;
+    if (G.ror) { // RoR（設定でオン）。うすく、同じ点線
+      let pts = []; try { pts = stats(o.r).pts.filter(p => p.ror != null); } catch {}
+      if (pts.length) { c.save(); c.setLineDash(st.dash); c.globalAlpha = st.alpha * .55; c.strokeStyle = col; c.lineWidth = 1.5; c.beginPath(); pts.forEach((p, i) => i ? c.lineTo(X(p.t), YR(p.ror)) : c.moveTo(X(p.t), YR(p.ror))); c.stroke(); c.restore(); }
+    }
+    c.save(); c.setLineDash(st.dash); c.globalAlpha = st.alpha; c.strokeStyle = col; c.lineWidth = st.w; c.lineJoin = 'round'; c.lineCap = 'butt';
+    strokeDense(c, m, a, X, Y, false); c.restore();
+  });
+  // 1ハゼ・排出の印と名前（線の上に重ねる）
+  c.font = `bold 9px ${body}`; c.textBaseline = 'top';
+  ovs.forEach(o => {
+    const st = OV_STYLES[o.idx % 3], col = cssVar(st.v), nm = ovShort(o.label);
+    [['fc1', '1ハゼ'], ['drop', '排出']].forEach(([type, jp], k) => {
+      const t = evTime(o.r, type); if (t == null) return;
+      const v = RoastCore.interpAt(o.m, o.m.primary, t); if (v == null) return;
+      const x = X(t), y = Y(v);
+      c.save(); c.fillStyle = cssVar('--surface'); c.strokeStyle = col; c.lineWidth = 1.6; c.beginPath(); c.moveTo(x, y - 4); c.lineTo(x + 4, y); c.lineTo(x, y + 4); c.lineTo(x - 4, y); c.closePath(); c.fill(); c.stroke();
+      const ty = T + 10 + o.idx * 10; c.globalAlpha = .45; c.lineWidth = 1; c.beginPath(); c.moveTo(x, y - 5); c.lineTo(x, ty + 1); c.stroke(); c.globalAlpha = 1; c.fillStyle = col; c.textAlign = 'center'; c.fillText(`${nm} ${jp}`, Math.min(Math.max(x, L + 26), w - R - 26), ty); c.restore();   // 名前は枠の上部に 1 記録 1 段で並べ、印から細い線でつなぐ
+    });
+  });
+}
+
 /* ---------- chart ---------- */
 function cssVar(n) { return getComputedStyle(document.documentElement).getPropertyValue(n).trim(); }
 const hiddenCh = new Set(); // 凡例で隠したチャンネル（'__ror' は RoR の線）
@@ -1731,10 +1925,13 @@ function drawChart(cv, r, opts = {}) {
   const pts = st.pts;
   const prev = !!opts.preview; // 投入前のプレビュー: 横軸は t = -120..0（いまが 0）
   const now = opts.now ?? r.dropTime ?? (pts.length ? pts[pts.length - 1].t : 0);
-  const tMin = prev ? -120 : 0, tMax = prev ? 0 : Math.max(480, Math.ceil((now + 45) / 60) * 60);
+  const ovs = prev ? [] : (opts.overlays || []).filter(o => !hiddenCh.has('ov:' + o.id));
+  const tMin = prev ? -120 : 0; let tMax = prev ? 0 : Math.max(480, Math.ceil((now + 45) / 60) * 60);
+  if (ovs.length) { const e = Math.max(...ovs.map(o => { const dt = o.m.dropTime; return dt != null ? dt : (o.m.t.length ? o.m.t[o.m.t.length - 1] : 0); })); tMax = Math.max(tMax, Math.ceil((e + 20) / 60) * 60); }   // 重ねる記録の排出まで横軸を広げる
   const chans = m.channels.filter(ch => drawable(m, ch) && !hiddenCh.has(ch.key));
   let lo = Infinity, hi = -Infinity;
   chans.forEach(ch => { const a = m.v[ch.key]; for (let i = 0; i < a.length; i++) { const x = a[i]; if (x == null || (!prev && m.t[i] < 0)) continue; if (x < lo) lo = x; if (x > hi) hi = x; } });
+  ovs.forEach(o => { const a = o.m.v[o.m.primary], dr = o.m.dropTime == null ? Infinity : o.m.dropTime; if (!a) return; for (let i = 0; i < a.length; i++) { const x = a[i], t = o.m.t[i]; if (x == null || t < 0 || t > dr) continue; if (x < lo) lo = x; if (x > hi) hi = x; } });
   const has = lo <= hi;
   let yMin = has ? Math.max(0, Math.floor((lo - 5) / 50) * 50) : 50;
   let yMax = has ? Math.ceil((hi + 10) / 50) * 50 : 250;
@@ -1786,6 +1983,8 @@ function drawChart(cv, r, opts = {}) {
     const x = X(ch.t); c.fillStyle = C.muted; c.beginPath(); c.moveTo(x, h - B); c.lineTo(x - 4, h - B - 7); c.lineTo(x + 4, h - B - 7); c.closePath(); c.fill();
     c.textAlign = 'center'; c.textBaseline = 'bottom'; c.fillText(changeShort(ch), Math.min(Math.max(x, L + 10), w - R - 10), h - B - 8 - (i % 2) * 11);
   });
+  // 重ねる記録（点線。投入 t=0 でそろえてある）。主チャンネルの線より下に描く
+  if (ovs.length) drawOverlays(c, ovs, { X, Y, YR, w, h, L, R, T, B, ror: !!settings().overlayRor && !hiddenCh.has('__ror') });
   // RoR line（主チャンネル）
   const rp = hiddenCh.has('__ror') || prev ? [] : pts.filter(p => p.ror != null);
   if (rp.length) {
@@ -1852,7 +2051,7 @@ function strokeDense(c, m, a, X, Y, prev) {
   c.stroke();
 }
 // 凡例: チャンネルから動的に作る。タップで表示・非表示。AMB は線を描かず数値だけ
-function legendHtml(m) {
+function legendHtml(m, ovs) {
   const drop = m.dropTime == null ? Infinity : m.dropTime;
   const lastVal = ch => { const a = m.v[ch.key]; if (!a) return null; for (let i = a.length - 1; i >= 0; i--) { if (m.t[i] > drop || m.t[i] < 0) continue; if (a[i] != null) return a[i]; } return null; };
   const items = m.channels.filter(ch => ch.role !== 'off' && m.v[ch.key]).map(ch => {
@@ -1862,15 +2061,17 @@ function legendHtml(m) {
   });
   const roff = hiddenCh.has('__ror');
   items.push(`<button type="button" class="lg${roff ? ' off' : ''}" data-lg="__ror" aria-pressed="${!roff}"><b style="background:var(--ror)"></b>RoR</button>`);
+  (ovs || []).forEach(o => { const off = hiddenCh.has('ov:' + o.id); items.push(`<button type="button" class="lg ov${off ? ' off' : ''}" data-lg="ov:${esc(o.id)}" aria-pressed="${!off}" title="重ねる記録"><b class="ovb${o.idx % 3}"></b>${esc(o.label)}</button>`); });
   return items.join('');
 }
 function paintDetailChart(r) {
   const m = getModel(r);
-  $('#detailLegend').innerHTML = legendHtml(m); bindCursor();
-  drawChart($('#detailChart'), r, { cursor: dCursor });
+  const ovs = cmpOverlays(r);
+  $('#detailLegend').innerHTML = legendHtml(m, ovs); bindCursor();
+  drawChart($('#detailChart'), r, { cursor: dCursor, overlays: ovs });
   if (dCursor != null) $('#detailCursor').innerHTML = cursorHtml(r, dCursor);
 }
-function paintLiveLegend() { if (S.draft) $('#liveLegend').innerHTML = legendHtml(S.live && isAuto(S.draft) ? S.live.m : RoastCore.normalizeRecord(S.draft)); }
+function paintLiveLegend() { if (S.draft) $('#liveLegend').innerHTML = legendHtml(S.live && isAuto(S.draft) ? S.live.m : RoastCore.normalizeRecord(S.draft), ovList(S.draft.overlay, S.draft.beanId)); }
 function changeShort(ch) {
   if (ch.kind === 'fire') return '火' + ch.value;
   if (ch.kind === 'knob') return '火' + ch.value;
@@ -1962,6 +2163,7 @@ function renderSetup() {
   $('#suBean').innerHTML = '<option value="__new">新しい豆を入力する</option>' + S.beans.slice().sort((a, b) => String(a.name || '').localeCompare(String(b.name || ''), 'ja')).map(b => `<option value="${esc(b.id)}">${esc(b.name)}</option>`).join('');
   if (last && last.beanId && S.beans.some(b => b.id === last.beanId)) $('#suBean').value = last.beanId;
   $('#suNewBean').hidden = $('#suBean').value !== '__new';
+  ovResetSel(); paintSetupOv();
   $('#suDegree').innerHTML = opts(DEGREES, last?.degree || '中煎り');
   $('#suGreen').value = last?.greenWeight ?? '';
   $('#lbFire').textContent = k.la; $('#lbDamper').textContent = k.lb; $('#lbRpm').textContent = k.lc;
@@ -2017,6 +2219,7 @@ async function startSetup() {
     roomTemp: num($('#suRoom').value), weather: $('#suWeather').value || null,
     interval: setupInterval, initial, current: { ...initial, knob: null }, roasterType: rt,
     startedAt: null, dropTime: null, points: [], events: [], changes: [], undo: [], memo: '', tab: TAB,
+    overlay: (S.ovSel || []).filter(id => roastById(id)).slice(0, RoastCore.REF_MAX),   // 重ねる記録（先頭がメイン）。下書きに残るので、再読み込みしても続く
   };
   S.ro = false; ls.set(LEASE_KEY, { tab: TAB, ts: Date.now() }); startLease();
   if (sid !== 'manual') {
@@ -2204,7 +2407,7 @@ function renderRoast() {
   if (d.undone && !d.startedAt) banner('redo', '投入を取り消しました。取り消す前の記録は、まだ戻せます', { action: { label: 'やり直す', fn: redoCharge }, close: false }); else clearBanner('redo');
   if (d.dropPending != null && !dropWaitSince) dropWaitSince = d.dropWaitStart || (d.dropWaitStart = Date.now());
   paintBanners();
-  kpBuf = ''; chipCache = ''; paintLiveLegend(); renderKeypad(); renderEvents(); renderControls(); paintConn(); updateGauges(); drawLive(true);
+  kpBuf = ''; chipCache = ''; $('#ovDiff').dataset.h = ''; paintLiveLegend(); renderKeypad(); renderEvents(); renderControls(); paintConn(); updateGauges(); drawLive(true);
   paintRo();
   if ((d.startedAt || auto) && !S.ro) startTick();
 }
@@ -2259,6 +2462,7 @@ function updateGauges() {
   if (isAuto(d) && LV) return updateGaugesAuto(d);
   const pts = withRor(d.points); const last = pts[pts.length - 1];
   $('#gTime').textContent = fmt(elapsed());
+  paintOvDiff(d, last ? last.temp : null, last ? last.t : null);   // 手入力: 最後に入れた点の時刻と温度で比べる
   $('#gTemp').innerHTML = last ? `${last.temp.toFixed(1)}<small>℃</small>` : '—';
   const box = $('#gRorBox'); box.classList.remove('flick', 'crash');
   if (last && last.ror != null) {
@@ -2302,6 +2506,7 @@ function updateGaugesAuto(d) {
     return `<span class="chip${ff ? ' fault' : ''}"><b style="background:${esc(c.color)}"></b>${esc(c.name)} <span class="num">${ff ? esc(FAULT_NAMES[ff] || '故障') : v == null ? '—' : v.toFixed(1) + '℃'}</span>${er}</span>`; }).join('');
   if (chips !== chipCache) { chipCache = chips; $('#gChips').innerHTML = chips; }
   if (d.startedAt) $('#stageBand').innerHTML = stageHtml(d, Math.max(0, Math.round(el)));
+  paintOvDiff(d, f ? null : disp, d.startedAt ? el : null);
   paintConn();
 }
 function drawLive(force) {
@@ -2309,10 +2514,10 @@ function drawLive(force) {
   const d = S.draft; if (!d) return;
   if (isAuto(d)) {
     if (!d.startedAt) { drawChart($('#liveChart'), d, { preview: true, model: previewModel(d), stats: { pts: [] } }); return; }
-    if (S.live) drawChart($('#liveChart'), d, { live: true, now: elapsed(), model: S.live.m, stats: { pts: S.live.pts }, etRor: S.live.RE ? S.live.ptsE : null });
+    if (S.live) drawChart($('#liveChart'), d, { live: true, now: elapsed(), model: S.live.m, stats: { pts: S.live.pts }, etRor: S.live.RE ? S.live.ptsE : null, overlays: ovList(d.overlay, d.beanId) });
     return;
   }
-  drawChart($('#liveChart'), d, { live: !!d.startedAt, now: elapsed() });
+  drawChart($('#liveChart'), d, { live: !!d.startedAt, now: elapsed(), overlays: d.startedAt ? ovList(d.overlay, d.beanId) : [] });
 }
 // 投入前のプレビュー: 直近 2 分（t = -120..0、いまが 0）
 function previewModel(d) {
@@ -2649,7 +2854,9 @@ function renderDetailBody() {
   $('#dTitle').innerHTML = esc(r.beanName || '豆の名前なし') + (r.sample ? '<span class="tag">サンプル</span>' : '');
   const sub = [r.origin, r.process, r.degree, r.greenWeight ? `生豆 ${r.greenWeight}g` : '', r.roastedWeight ? `焙煎後 ${r.roastedWeight}g` : '', r.roomTemp != null ? `室温 ${r.roomTemp}℃` : '', r.weather].filter(Boolean);
   $('#dSub').textContent = sub.join('・');
+  if (S.cmpId !== r.id) { S.cmpId = r.id; S.cmp = false; }
   $('#dStats').innerHTML = statTiles(r);
+  renderBestBox(r);
   requestAnimationFrame(() => paintDetailChart(r));
   // timeline: start settings, events, changes, temps of every channel
   const s = stats(r), m = s.model;
@@ -2735,16 +2942,20 @@ async function saveEdit() {
 async function deleteRoast() {
   const r = curRoast(); if (!r) return;
   if (!canSave()) return;
-  if (!await confirmSheet(`「${r.beanName || '豆の名前なし'}」${fmtDate(r.startedAt)} の記録を削除しますか？元に戻せません。`, '削除する', true)) return;
+  const inBest = refInfo(r.id, r.beanId);
+  if (!await confirmSheet(`「${r.beanName || '豆の名前なし'}」${fmtDate(r.startedAt)} の記録を削除しますか？${inBest ? `この記録は「${inBest.label}」に登録されているので、ベストからも外れます。` : ''}元に戻せません。`, '削除する', true)) return;
   S.roasts = S.roasts.filter(x => x.id !== r.id);
-  await Store.remove('roasts', r.id); toast('削除しました'); show('home');
+  const changed = RoastCore.refsPurge(S.beans, r.id);   // どの豆のベストにも残さない
+  await Store.remove('roasts', r.id);
+  for (const b of changed) await Store.put('beans', b.id, b);
+  toast('削除しました'); show('home');
 }
 
 /* ---------- BEANS ---------- */
 function renderBeans() {
   const counts = {}; S.roasts.forEach(r => { counts[r.beanId] = (counts[r.beanId] || 0) + 1; });
   const list = S.beans.slice().sort((a, b) => String(a.name || '').localeCompare(String(b.name || ''), 'ja'));
-  $('#beanList').innerHTML = '<h3>登録済みの豆</h3>' + (list.length ? list.map(b => `<div class="bean-item"><div><b>${esc(b.name || '名前なし')}</b><div class="small muted">${esc([b.origin, b.process, b.shop].filter(Boolean).join('・'))}${counts[b.id] ? `・焙煎 ${counts[b.id]} 回` : ''}</div></div><div class="row"><button class="link" data-action="edit-bean" data-id="${esc(b.id)}">編集</button><button class="link" style="color:var(--danger)" data-action="del-bean" data-id="${esc(b.id)}">削除</button></div></div>`).join('') : '<div class="empty small">まだ豆が登録されていません。焙煎の準備画面からも登録できます。</div>');
+  $('#beanList').innerHTML = '<h3>登録済みの豆</h3>' + (list.length ? list.map(b => `<div class="bean-item bi-col" data-bean-id="${esc(b.id)}"><div class="spread"><div><b>${esc(b.name || '名前なし')}</b><div class="small muted">${esc([b.origin, b.process, b.shop].filter(Boolean).join('・'))}${counts[b.id] ? `・焙煎 ${counts[b.id]} 回` : ''}</div></div><div class="row"><button class="link" data-action="edit-bean" data-id="${esc(b.id)}">編集</button><button class="link" style="color:var(--danger)" data-action="del-bean" data-id="${esc(b.id)}">削除</button></div></div>${beanBestsHtml(b)}</div>`).join('') : '<div class="empty small">まだ豆が登録されていません。焙煎の準備画面からも登録できます。</div>');
 }
 function fillBeanForm(b) {
   S.editBeanId = b ? b.id : null;
@@ -2794,7 +3005,7 @@ function renderSettings() {
   segOn('#sType', sv.type); segOn('#sConn', sv.conn); segOn('#sSimSpeed', sv.speed); segOn('#sSimProfile', sv.profile); segOn('#sRorAuto', sv.rorAuto); segOn('#sSmooth', sv.smooth); segOn('#sMains', sv.mains); segOn('#sAvg', sv.avg);
   $('#sSimCharge').value = sm.chargeAfter == null ? 40 : sm.chargeAfter; $('#sSimNoise').value = sm.noise == null ? 0.3 : sm.noise;
   $('#sAutoCharge').checked = st.autoCharge !== false; $('#sAutoTP').checked = st.autoTP !== false; $('#sDropHint').checked = st.autoDropHint == null ? type !== 'tenami' : !!st.autoDropHint;
-  $('#sShowEt').checked = !!st.showEtRor; $('#sFlagBeep').checked = st.flagBeep !== false; $('#sDryTemp').value = st.dryEstTemp || 150;
+  $('#sShowEt').checked = !!st.showEtRor; $('#sOvRor').checked = !!st.overlayRor; $('#sFlagBeep').checked = st.flagBeep !== false; $('#sDryTemp').value = st.dryEstTemp || 150;
   $('#sHost').value = (st.conn && st.conn.host) || '';
   $('#sConnEsp').hidden = https; $('#sHttpsNote').hidden = !https; $('#sHostBox').hidden = https;
   $('#pCh').classList.toggle('devonly', https); $('#pCal').classList.toggle('devonly', https);   // https・file:// では、機器につながらないので使えない
@@ -2961,7 +3172,7 @@ async function saveSettings() {
   const ca = num($('#sSimCharge').value), nz = num($('#sSimNoise').value), dt = num($('#sDryTemp').value);
   Object.assign(st, { fireLabels: fire, damperLabels: damper, rpmOptions: rpm, flick: num($('#sFlick').value) ?? 3, crash: num($('#sCrash').value) ?? 4, interval: settingsInterval, rorWindow: settingsRorWindow,
     roasterType: sv.type || 'drum', conn: { ...(st.conn || {}), type: sv.conn || 'auto', host: $('#sHost').value.trim().replace(/^https?:\/\//, '').replace(/\/.*$/, '') }, rorWindowAuto: Number(sv.rorAuto) || (sv.type === 'tenami' ? 60 : 30), rorSmooth: Number(sv.smooth) >= 0 ? Number(sv.smooth) : 5,
-    autoCharge: $('#sAutoCharge').checked, autoTP: $('#sAutoTP').checked, autoDropHint: ($('#sDropHint').checked === (sv.type !== 'tenami') && st.autoDropHint == null) ? null : $('#sDropHint').checked, showEtRor: $('#sShowEt').checked, flagBeep: $('#sFlagBeep').checked,
+    autoCharge: $('#sAutoCharge').checked, autoTP: $('#sAutoTP').checked, autoDropHint: ($('#sDropHint').checked === (sv.type !== 'tenami') && st.autoDropHint == null) ? null : $('#sDropHint').checked, showEtRor: $('#sShowEt').checked, overlayRor: $('#sOvRor').checked, flagBeep: $('#sFlagBeep').checked,
     dryEstTemp: dt != null && dt > 0 ? dt : 150,
     sim: { ...(st.sim || {}), speed: Number(sv.speed) || 1, profile: sv.profile || 'drum', noise: nz == null || nz < 0 ? 0.3 : nz, chargeAfter: ca == null || ca < 0 ? 40 : ca } });
   const ok = await Store.put('config', 'app', st); savedToast(ok, '設定を保存しました');
@@ -3131,12 +3342,13 @@ function cursorHtml(r, t) {
   const parts = [`<span class="t">${fmt(t)}</span>`];
   m.channels.filter(c => c.role !== 'off' && m.v[c.key]).forEach(c => { const v = RoastCore.valueAt(m, c.key, t); parts.push(`<span><b style="background:${chCss(c)}"></b>${esc(chShort(c))} <span class="num">${v == null ? '—' : v.toFixed(1) + '℃'}</span></span>`); });
   const p = RoastCore.ptAt(s.pts, t); if (p && p.ror != null && !hiddenCh.has('__ror')) parts.push(`<span><b style="background:var(--ror)"></b>RoR <span class="num">${p.ror.toFixed(1)}</span></span>`);
+  cmpOverlays(r).filter(o => !hiddenCh.has('ov:' + o.id)).forEach(o => { const v = RoastCore.interpAt(o.m, o.m.primary, t); parts.push(`<span><b class="ovb${o.idx % 3}" style="width:14px;height:3px;vertical-align:middle"></b>${esc(ovShort(o.label, 8))} <span class="num">${v == null ? '—' : v.toFixed(1) + '℃'}</span></span>`); });
   const ev = (r.events || []).filter(e => EV[e.type] && Math.abs(e.t - t) <= 1).map(e => EV[e.type].label); if (ev.length) parts.push(`<span class="muted">${esc(ev.join('・'))}</span>`);
   return parts.join('');
 }
 function setCursor(r, t) {
   dCursor = t; $('#detailCursor').innerHTML = t == null ? '<span class="small muted">グラフをなぞると、その時刻の温度が読めます</span>' : cursorHtml(r, t);
-  drawChart($('#detailChart'), r, { cursor: t });
+  drawChart($('#detailChart'), r, { cursor: t, overlays: cmpOverlays(r) });
 }
 function bindCursor() {
   const cv = $('#detailChart'); if (cv._bound) return; cv._bound = true;
@@ -3172,11 +3384,13 @@ async function offerFile(filename, text) {
 }
 const stamp = () => { const d = new Date(); return `${d.getFullYear()}${String(d.getMonth() + 1).padStart(2, '0')}${String(d.getDate()).padStart(2, '0')}`; };
 const csvCell = v => { const s = String(v ?? ''); return /[",\n]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s; };
+const bestCsv = bi => `ベスト${bi.idx + 1}${bi.ref.label ? '：' + bi.ref.label : ''}`;
 const csv = rows => '﻿' + rows.map(r => r.map(csvCell).join(',')).join('\r\n');
 function csvOne(r) {
   const s = stats(r), m = s.model;
   const chs = m.channels.filter(c => c.role !== 'off' && m.v[c.key]);
-  const rows = [['豆', r.beanName], ['日時', fmtDate(r.startedAt)], ['焙煎度', r.degree], ['生豆(g)', r.greenWeight], ['焙煎後(g)', r.roastedWeight], ['目減り率(%)', s.loss], ['総時間', fmt(s.total)], ['発達比率(%)', s.dtr], [],
+  const bi = refInfo(r.id, r.beanId);
+  const rows = [['豆', r.beanName], ...(bi ? [['ベスト', bestCsv(bi)]] : []), ['日時', fmtDate(r.startedAt)], ['焙煎度', r.degree], ['生豆(g)', r.greenWeight], ['焙煎後(g)', r.roastedWeight], ['目減り率(%)', s.loss], ['総時間', fmt(s.total)], ['発達比率(%)', s.dtr], [],
     ['時間', '秒', ...chs.map(c => `${c.name || c.key}(℃)`), m.sparse ? 'RoR(℃/分)' : 'RoR(主チャンネル・℃/分)', 'イベント', '設定変更']];
   const times = new Set([...(m.sparse ? s.pts.map(p => p.t) : []), ...(r.events || []).map(e => e.t), ...(r.changes || []).map(c => c.t)]);
   if (!m.sparse) { const end = Math.floor(s.total ?? (s.pts.length ? s.pts[s.pts.length - 1].t : 0)); for (let t = 0; t <= end; t++) times.add(t); } // 1 秒ごとの行
@@ -3189,11 +3403,11 @@ function csvOne(r) {
   return csv(rows);
 }
 function csvAll() {
-  const rows = [['日時', '豆', '産地', '精製', '焙煎度', '生豆(g)', '焙煎後(g)', '目減り率(%)', '総時間', '1ハゼ開始', '1ハゼ→排出', '発達比率(%)', '投入温度', '排出時温度', '室温', '天気', '酸味', '苦味', '甘み', '香り', 'コク', '味のメモ', 'お菓子との相性', '焙煎メモ']];
+  const rows = [['日時', '豆', '産地', '精製', '焙煎度', '生豆(g)', '焙煎後(g)', '目減り率(%)', '総時間', '1ハゼ開始', '1ハゼ→排出', '発達比率(%)', '投入温度', '排出時温度', '室温', '天気', '酸味', '苦味', '甘み', '香り', 'コク', '味のメモ', 'お菓子との相性', '焙煎メモ', 'ベスト']];
   S.roasts.slice().sort((a, b) => (a.startedAt || 0) - (b.startedAt || 0)).forEach(r => {
     let s; try { s = stats(r); } catch { s = { loss: null, total: null, fc: null, dev: null, dtr: null, charge: null, dropTemp: null }; }
     const t = r.tasting || {};
-    rows.push([fmtDate(r.startedAt), r.beanName, r.origin, r.process, r.degree, r.greenWeight, r.roastedWeight, s.loss, fmt(s.total), s.fc != null ? fmt(s.fc) : '', s.dev != null ? fmt(s.dev) : '', s.dtr, s.charge, s.dropTemp, r.roomTemp, r.weather, t.acidity, t.bitterness, t.sweetness, t.aroma, t.body, t.memo, t.pairing, r.memo]);
+    rows.push([fmtDate(r.startedAt), r.beanName, r.origin, r.process, r.degree, r.greenWeight, r.roastedWeight, s.loss, fmt(s.total), s.fc != null ? fmt(s.fc) : '', s.dev != null ? fmt(s.dev) : '', s.dtr, s.charge, s.dropTemp, r.roomTemp, r.weather, t.acidity, t.bitterness, t.sweetness, t.aroma, t.body, t.memo, t.pairing, r.memo, (bi => bi ? bestCsv(bi) : '')(refInfo(r.id, r.beanId))]);
   });
   return csv(rows);
 }
@@ -3218,13 +3432,144 @@ async function importJson(file) {
     if (!ok) return;
     let failed = 0;
     for (const r of good) { S.roasts = S.roasts.filter(x => x.id !== r.id); S.roasts.push(r); if (!await Store.put('roasts', r.id, r)) failed++; }
-    for (const b of data.beans || []) { if (!b.id) continue; S.beans = S.beans.filter(x => x.id !== b.id); S.beans.push(b); await Store.put('beans', b.id, b); }
+    for (const b of data.beans || []) { if (!b.id) continue; if (b.refs !== undefined) b.refs = RoastCore.refsClean(b.refs); S.beans = S.beans.filter(x => x.id !== b.id); S.beans.push(b); await Store.put('beans', b.id, b); }
     if (data.settings) { S.settings = mergeSettings(data.settings); await Store.put('config', 'app', S.settings); }
     if (failed) { savedToast(false); return; }
     const tooBig = bad.filter(x => /大きすぎ/.test(x)).length;
     if (tooBig) toast(`${tooBig} 件は大きすぎて claude.ai に保存できないため読み込みませんでした。${good.length} 件を読み込みました`, { err: true, ms: 7000 });
     else toast(bad.length ? `${good.length} 件を読み込みました（${bad.length} 件は形式が正しくないため除きました）` : '読み込みました');
   } catch { toast('このファイルは読み込めませんでした。書き出したバックアップ（.json）を選んでください'); }
+}
+
+/* ---------- ベストの登録・管理・見比べ・準備画面の「重ねる記録」（A6）---------- */
+function inputSheet(o) {
+  return new Promise(res => {
+    const ov = document.createElement('div'); ov.className = 'overlay'; ov.id = o.id || 'inputSheet';
+    ov.innerHTML = `<div class="sheet" role="dialog" aria-modal="true"><p>${esc(o.title)}</p>${o.sub ? `<div class="small muted">${esc(o.sub)}</div>` : ''}<div class="field"><label class="label" for="isInput">名前（任意・${RoastCore.LABEL_MAX}字まで）</label><input id="isInput" maxlength="${RoastCore.LABEL_MAX}" placeholder="${esc(o.placeholder || '')}" value="${esc(o.value || '')}" autocomplete="off"></div><div class="grid2"><button class="btn ghost" data-r="0">やめる</button><button class="btn primary" data-r="1">${esc(o.ok)}</button></div></div>`;
+    ov.addEventListener('click', e => { const b = e.target.closest('[data-r]'); if (!b && e.target !== ov) return; const v = ov.querySelector('#isInput').value; ov.remove(); res(b && b.dataset.r === '1' ? v : null); });
+    document.body.appendChild(ov); const i = ov.querySelector('#isInput'); i.focus(); i.select();
+  });
+}
+// 登録のシート: 名前（任意）。3つ埋まっているときは入れ替え先を選ぶ。戻り値 {label, replaceIdx|null} か null
+function bestSheet(r, bean, refs) {
+  return new Promise(res => {
+    const full = refs.length >= RoastCore.REF_MAX, ov = document.createElement('div'); ov.className = 'overlay'; ov.id = 'bestSheet';
+    const radios = full ? `<div class="stack"><span class="label">ベストは ${RoastCore.REF_MAX} つまでです。入れ替える先を選んでください</span><div class="radios">${refs.map((x, i) => { const rr = roastById(x.roastId); return `<label><input type="radio" name="bsRep" value="${i}"><span><b>${esc(RoastCore.refLabel(x, i))}</b>${rr ? `<span class="small muted">　${esc(dayOf(rr))}・${esc(rr.degree || '')}・${fmt(dropOf(rr))}</span>` : '<span class="small muted">　記録が見つかりません</span>'}</span></label>`; }).join('')}</div></div>` : '';
+    ov.innerHTML = `<div class="sheet" role="dialog" aria-modal="true"><p>この豆のベストに登録</p><div class="small muted">${esc(bean.name || '')}・${esc(dayOf(r))}・${esc(r.degree || '')}・${fmt(dropOf(r))}</div>${radios}<div class="field"><label class="label" for="bsName">名前（任意・${RoastCore.LABEL_MAX}字まで。空なら「ベスト${full ? '1〜' + RoastCore.REF_MAX : refs.length + 1}」）</label><input id="bsName" maxlength="${RoastCore.LABEL_MAX}" placeholder="例：浅めで甘い" autocomplete="off"></div><div class="grid2"><button class="btn ghost" data-r="0">やめる</button><button class="btn primary" data-r="1" id="bsOk"${full ? ' disabled' : ''}>${full ? '入れ替えて登録' : '登録する'}</button></div></div>`;
+    const nm = ov.querySelector('#bsName'), ok = ov.querySelector('#bsOk');
+    ov.addEventListener('change', e => { if (e.target.name === 'bsRep') { ok.disabled = false; nm.placeholder = 'ベスト' + (+e.target.value + 1); } });
+    ov.addEventListener('click', e => {
+      const b = e.target.closest('[data-r]'); if (!b && e.target !== ov) return;
+      if (b && b.dataset.r === '1') { const rad = ov.querySelector('input[name="bsRep"]:checked'); if (full && !rad) return; const out = { label: nm.value, replaceIdx: full ? +rad.value : null }; ov.remove(); res(out); return; }
+      ov.remove(); res(null);
+    });
+    document.body.appendChild(ov); nm.focus();
+  });
+}
+// 豆の refs を書き換えて保存する（canSave を通ったときだけ）
+async function saveRefs(bean, refs, msg) {
+  if (!canSave()) return false;
+  bean.refs = refs;
+  const ok = await Store.put('beans', bean.id, bean); savedToast(ok, msg); return ok;
+}
+async function bestAdd() {
+  const r = curRoast(); if (!r) return;
+  const bean = beanOf(r); if (!bean) { toast('豆が登録されていない記録は、ベストにできません', { err: true }); return; }
+  if (!canSave()) return;
+  const refs = refsOf(bean);
+  if (refs.some(x => x.roastId === r.id)) { toast('この記録はすでにベストです'); return; }
+  const pick = await bestSheet(r, bean, refs); if (!pick) return;
+  const res = RoastCore.refsAdd(refs, r.id, pick.label, Date.now(), pick.replaceIdx);
+  if (!res.ok) { toast(res.reason === 'full' ? 'ベストは 3 つまでです。入れ替える先を選んでください' : 'ベストに登録できませんでした', { err: true }); return; }
+  await saveRefs(bean, res.refs, res.replaced ? `「${RoastCore.refLabel(res.replaced, pick.replaceIdx)}」と入れ替えて登録しました` : 'この豆のベストに登録しました');
+  if (S.view === 'detail') renderDetail();
+}
+async function bestRename(beanId, roastId) {
+  const bean = S.beans.find(b => b.id === beanId); if (!bean) return;
+  const refs = refsOf(bean), i = refs.findIndex(x => x.roastId === roastId); if (i < 0) return;
+  if (!canSave()) return;
+  const v = await inputSheet({ id: 'renameSheet', title: 'ベストの名前を変える', sub: `${bean.name || ''}・${RoastCore.refLabel(refs[i], i)}`, value: refs[i].label, placeholder: 'ベスト' + (i + 1), ok: '変える' });
+  if (v == null) return;
+  await saveRefs(bean, RoastCore.refsRename(refs, roastId, v), '名前を変えました');
+  if (S.view === 'beans') renderBeans(); else if (S.view === 'detail') renderDetail();
+}
+async function bestRemove(beanId, roastId) {
+  const bean = S.beans.find(b => b.id === beanId); if (!bean) return;
+  const refs = refsOf(bean), i = refs.findIndex(x => x.roastId === roastId); if (i < 0) return;
+  if (!canSave()) return;
+  if (!await confirmSheet(`「${RoastCore.refLabel(refs[i], i)}」をベストから外しますか？記録は消えません。`, '外す', true)) return;
+  await saveRefs(bean, RoastCore.refsRemove(refs, roastId), 'ベストから外しました');
+  if (S.view === 'beans') renderBeans(); else if (S.view === 'detail') renderDetail();
+}
+async function bestMove(beanId, roastId, dir) {
+  const bean = S.beans.find(b => b.id === beanId); if (!bean) return;
+  await saveRefs(bean, RoastCore.refsMove(refsOf(bean), roastId, dir), '並べ替えました');
+  renderBeans();
+}
+// 豆の管理: 豆ごとのベスト一覧
+function beanBestsHtml(b) {
+  const refs = refsOf(b); if (!refs.length) return '<div class="small muted">ベスト：まだありません（記録の詳細から「この豆のベストに登録」できます）</div>';
+  return `<div class="label">ベスト（1番目がメイン。焙煎の準備で最初に重なります）</div><ul class="bests" data-bean="${esc(b.id)}">` + refs.map((x, i) => {
+    const r = roastById(x.roastId), id = esc(x.roastId), bid = esc(b.id), lab = RoastCore.refLabel(x, i);
+    const meta = r ? [dayOf(r), r.degree, '総 ' + fmt(dropOf(r)), '1ハゼ ' + (evTime(r, 'fc1') != null ? fmt(evTime(r, 'fc1')) : '—')].filter(Boolean).join('・') : '記録が見つかりません（削除された可能性があります）';
+    return `<li data-best="${id}"><div><b>${esc(lab)}</b>${i === 0 ? '<span class="tag">メイン</span>' : ''}${x.label ? `<span class="tag">${esc('ベスト' + (i + 1))}</span>` : ''}</div><div class="bm">${esc(meta)}</div>
+      <div class="row">${r ? `<button class="link" data-action="open" data-id="${id}">記録を見る</button>` : ''}<button class="link" data-action="best-rename" data-bean="${bid}" data-id="${id}">名前を変える</button><button class="link" data-action="best-up" data-bean="${bid}" data-id="${id}" aria-label="${esc(lab)} を前へ"${i === 0 ? ' disabled style="opacity:.35"' : ''}>↑ 前へ</button><button class="link" data-action="best-down" data-bean="${bid}" data-id="${id}" aria-label="${esc(lab)} を後ろへ"${i === refs.length - 1 ? ' disabled style="opacity:.35"' : ''}>↓ 後ろへ</button><button class="link" style="color:var(--danger)" data-action="best-remove" data-bean="${bid}" data-id="${id}">外す</button></div></li>`;
+  }).join('') + '</ul>';
+}
+// 詳細画面: 「この豆のベスト」と見比べ
+const cmpIds = r => { const bean = beanOf(r); return refsOf(bean).map(x => x.roastId).filter(id => id !== r.id && roastById(id)).slice(0, RoastCore.REF_MAX); };
+function cmpOverlays(r) { return S.cmp && S.cmpId === r.id ? ovList(cmpIds(r), r.beanId) : []; }
+function renderBestBox(r) {
+  const bean = beanOf(r), refs = refsOf(bean), idx = refs.findIndex(x => x.roastId === r.id), others = cmpIds(r);
+  let h = '<h3>この豆のベスト</h3>';
+  if (!bean) h += '<p class="small muted" style="margin:0" id="bestNoBean">この記録には豆の登録がないため、ベストに登録できません。豆の管理で豆を登録し、その豆で焙煎した記録から登録してください。</p><button class="btn ghost" data-action="best-add" disabled>この豆のベストに登録</button>';
+  else if (idx >= 0) h += `<div class="best-now"><span class="pill ok">${esc(RoastCore.refLabel(refs[idx], idx))}${idx === 0 ? '（メイン）' : ''}</span><span class="small muted">${esc(bean.name || '')} のベストに登録済み（${refs.length}/${RoastCore.REF_MAX}）</span></div><div class="row"><button class="btn ghost" data-action="best-rename" data-bean="${esc(bean.id)}" data-id="${esc(r.id)}">名前を変える</button><button class="btn ghost" data-action="best-remove" data-bean="${esc(bean.id)}" data-id="${esc(r.id)}">ベストから外す</button></div>`;
+  else h += `<div class="small muted">${esc(bean.name || '')} のベスト：${refs.length}/${RoastCore.REF_MAX}${refs.length >= RoastCore.REF_MAX ? '（満杯。登録すると入れ替え先を選びます）' : ''}</div><button class="btn ghost" data-action="best-add">この豆のベストに登録</button>`;
+  if (bean) h += others.length ? `<button class="btn ${S.cmp && S.cmpId === r.id ? 'primary' : 'ghost'}" data-action="best-compare" aria-pressed="${!!(S.cmp && S.cmpId === r.id)}">${S.cmp && S.cmpId === r.id ? '見比べをやめる' : 'ベストと比べる'}</button>` : '<div class="small muted">比べられるベストがありません（この豆のほかの記録をベストに登録すると、ここで比べられます）</div>';
+  $('#dBest').innerHTML = h;
+  const box = $('#dCmp'), on = S.cmp && S.cmpId === r.id && others.length;
+  box.hidden = !on; if (!on) { box.innerHTML = ''; return; }
+  const ovs = ovList(others, r.beanId), me = stats(r), sts = ovs.map(o => stats(o.r));
+  const rows = RoastCore.compareRows(me, sts);
+  const fv = (k, v) => v == null ? '—' : k === 'time' ? fmt(v) : k === 'pct' ? v.toFixed(1) + '%' : v.toFixed(1) + '℃';
+  const fd = (k, d) => d == null ? '' : d === 0 ? '±0' : k === 'time' ? dtime(d) : dsign(d) + (k === 'pct' ? '%' : '℃');
+  box.innerHTML = `<h3>ベストとの見比べ</h3><div class="table-wrap"><table class="cmp" id="cmpTable"><thead><tr><th></th><th>この記録</th>${ovs.map(o => `<th title="${esc(o.label)}"><b class="ovb${o.idx % 3}" style="width:12px;margin-right:3px;vertical-align:middle"></b>${esc(ovShort(o.label, 5))}</th>`).join('')}</tr></thead><tbody>` +
+    rows.map(row => `<tr data-k="${row.key}"><td>${esc(row.label)}</td>` + row.vals.map((v, i) => `<td><div class="cv">${fv(row.kind, v)}</div><div class="cd">${i ? '差 ' + (fd(row.kind, row.diffs[i]) || '—') : ''}</div></td>`).join('') + '</tr>').join('') +
+    `</tbody></table></div><div class="small muted">差は「この記録 − ベスト」です。＋はこの記録のほうが大きい値（時間なら遅い）。グラフの点線がベストです（名前をタップで表示を切り替え）。</div>`;
+}
+// 焙煎中のゲージの下: メインの重ねる記録との差
+function paintOvDiff(d, cur, t) {
+  const el = $('#ovDiff'); if (!el) return;
+  const o = d && d.startedAt && cur != null && t != null ? ovList(d.overlay, d.beanId)[0] : null;
+  if (!o) { if (!el.hidden) el.hidden = true; return; }
+  const df = RoastCore.overlayDiff(cur, t, { m: o.m, tp: ovTp(o) });
+  let html;
+  if (df.refEnd) html = `<b class="ovb${o.idx % 3}"></b><span><b>${esc(o.label)}</b> は ${fmt(dropOf(o.r))} で排出しています</span>`;
+  else if (df.dTemp == null) html = '';
+  else {
+    const dt = df.dTime == null ? '' : Math.abs(df.dTime) < 1 ? '（ほぼ同じ時刻）' : `（${spanText(df.dTime)}${df.dTime < 0 ? '早い' : '遅い'}）`;
+    html = `<b class="ovb${o.idx % 3}"></b><span><b>${esc(o.label)}</b>より <span class="num">${dsign(Math.round(df.dTemp * 10) / 10)}℃</span>${dt}</span>`;
+  }
+  if (el.dataset.h !== html) { el.dataset.h = html; el.innerHTML = html; }
+  el.hidden = !html;
+}
+// 焙煎の準備: 重ねる記録の選び直し
+function ovDefaultSel(beanId) { const refs = refsOf(S.beans.find(x => x.id === beanId)); const main = refs.find(x => roastById(x.roastId)); return main ? [main.roastId] : []; }
+function ovResetSel() { const id = $('#suBean').value; S.ovSel = id === '__new' ? [] : ovDefaultSel(id); S.ovAll = false; $('#suOvAll').checked = false; }
+function ovRow(r, name, sel, full) {
+  const k = sel.indexOf(r.id), on = k >= 0, fc = evTime(r, 'fc1');
+  return `<label class="ov-row"><input type="checkbox" data-ov="${esc(r.id)}"${on ? ' checked' : ''}${!on && full ? ' disabled' : ''}><span class="ov-t"><b>${esc(name)}</b><span class="small muted">${esc([dayOf(r), r.degree].filter(Boolean).join('・'))}・${fmt(dropOf(r))}・1ハゼ ${fc != null ? fmt(fc) : '—'}</span></span>${on ? `<span class="tag">${k === 0 ? 'メイン' : (k + 1) + 'つ目'}</span>` : '<span></span>'}</label>`;
+}
+function paintSetupOv() {
+  const box = $('#suOv'); if (!box) return;
+  const beanId = $('#suBean').value, bean = S.beans.find(b => b.id === beanId), sel = (S.ovSel = (S.ovSel || []).filter(id => roastById(id)).slice(0, RoastCore.REF_MAX)), full = sel.length >= RoastCore.REF_MAX;
+  box.hidden = !S.roasts.length;
+  const bests = refsOf(bean).map((x, i) => ({ r: roastById(x.roastId), label: RoastCore.refLabel(x, i) })).filter(x => x.r), bid = new Set(bests.map(x => x.r.id));
+  $('#suOvBest').innerHTML = `<div class="label">${bean ? esc(bean.name || '') + ' のベスト' : 'ベスト'}</div>` + (bests.length ? bests.map(x => ovRow(x.r, x.label, sel, full)).join('') : '<div class="small muted" style="padding:6px 0">この豆のベストはまだありません（記録の詳細から登録できます）。</div>');
+  let others = S.roasts.filter(r => !bid.has(r.id) && (S.ovAll || (bean && r.beanId === beanId))).sort((a, b) => (b.startedAt || 0) - (a.startedAt || 0)).slice(0, S.ovAll ? 40 : 20);
+  sel.forEach(id => { if (!bid.has(id) && !others.some(r => r.id === id)) { const r = roastById(id); if (r) others.unshift(r); } });
+  $('#suOvOther').innerHTML = others.length ? others.map(r => ovRow(r, S.ovAll || !bean || r.beanId !== beanId ? `${r.beanName || '豆の名前なし'}（${dayOf(r)}）` : dayOf(r) + ' の記録', sel, full)).join('') : '<div class="small muted" style="padding:6px 0">選べる記録がありません。</div>';
+  $('#suOvAll').checked = !!S.ovAll;
 }
 
 /* ---------- events ---------- */
@@ -3279,6 +3624,12 @@ document.addEventListener('click', async e => {
   else if (act === 'csv-all') offerFile(`焙煎一覧_${stamp()}.csv`, csvAll());
   else if (act === 'export-json') exportAll();
   else if (act === 'copy-export') { const ta = $('#exportText'); try { await navigator.clipboard.writeText(ta.value); toast('コピーしました'); } catch { ta.select(); toast('選択しました。長押しでコピーしてください'); } }
+  else if (act === 'best-add') bestAdd();
+  else if (act === 'best-rename') bestRename(a.dataset.bean, a.dataset.id);
+  else if (act === 'best-remove') bestRemove(a.dataset.bean, a.dataset.id);
+  else if (act === 'best-up') bestMove(a.dataset.bean, a.dataset.id, -1);
+  else if (act === 'best-down') bestMove(a.dataset.bean, a.dataset.id, 1);
+  else if (act === 'best-compare') { const r = curRoast(); if (r) { S.cmpId = r.id; S.cmp = !S.cmp; renderBestBox(r); paintDetailChart(r); } }
   else if (act === 'save-bean') saveBean();
   else if (act === 'clear-bean') fillBeanForm(null);
   else if (act === 'edit-bean') { fillBeanForm(S.beans.find(b => b.id === a.dataset.id)); window.scrollTo(0, 0); }
@@ -3308,7 +3659,9 @@ document.addEventListener('click', async e => {
   else if (act === 'dismiss-ip') { ls.set('roastlog.ipNote', 1); renderHome(); }
 });
 document.addEventListener('change', e => {
-  if (e.target.id === 'suBean') $('#suNewBean').hidden = e.target.value !== '__new';
+  if (e.target.id === 'suBean') { $('#suNewBean').hidden = e.target.value !== '__new'; ovResetSel(); paintSetupOv(); }
+  if (e.target.id === 'suOvAll') { S.ovAll = e.target.checked; paintSetupOv(); }
+  if (e.target.dataset && e.target.dataset.ov) { const id = e.target.dataset.ov, i = (S.ovSel || []).indexOf(id); if (i >= 0) S.ovSel.splice(i, 1); else if ((S.ovSel || []).length < RoastCore.REF_MAX) (S.ovSel = S.ovSel || []).push(id); paintSetupOv(); }
   if (e.target.id && e.target.id.startsWith('chRole')) { const i = e.target.id.slice(6), prev = e.target.dataset.prev, nm = $('#chName' + i); if (!nm.value || nm.value === ROLE_NAME[prev]) nm.value = ROLE_NAME[e.target.value] || ''; e.target.dataset.prev = e.target.value; if (e.target.value !== 'off') $('#chEn' + i).checked = true; }
   if (e.target.id === 'calCh') { Cal.ch = +e.target.value; Cal.res = null; paintCal(); }
   if (e.target.id === 'knobSel') changeCtrl('knob', e.target.value || null);
@@ -3339,7 +3692,7 @@ if (window.matchMedia) window.matchMedia('(prefers-color-scheme: dark)').addEven
 resetLive();
 S.draft = ls.get(DRAFT_KEY);
 show('home');
-window.__roastlog = { S, Sources, onSample, updateGauges, drawLive, Dg, Cal, CfgS, show, get LV() { return LV; } }; // 試験用の窓口
+window.__roastlog = { S, Store, ovList, Sources, onSample, updateGauges, drawLive, Dg, Cal, CfgS, show, get LV() { return LV; } }; // 試験用の窓口
 (async () => {
   await Store.init();
   const data = await Store.loadAll();
