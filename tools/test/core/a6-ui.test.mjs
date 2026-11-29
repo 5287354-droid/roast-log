@@ -583,7 +583,7 @@ test('A4-4: 見比べの表の項目名は短い（1ハゼ・1ハゼ℃）', asy
   await openDetail(page, 'r4'); await page.click('[data-action="best-compare"]'); await page.waitForSelector('#cmpTable');
   const names = await page.$$eval('#cmpTable tbody tr td:first-child', tds => tds.map(t => t.textContent.trim()));
   assert.deepEqual(names, ['総時間', '中点', '1ハゼ', '1ハゼ℃', '発達時間', '発達比率', '排出温度']);
-  assert.ok(await page.$$eval('#cmpTable tbody tr td:first-child', tds => tds.every(t => t.getBoundingClientRect().height < 40)), '項目名が折れて高くならない');
+  assert.ok(await page.$$eval('#cmpTable tbody tr td:first-child', tds => tds.every(t => { const r = document.createRange(); r.selectNodeContents(t); return new Set([...r.getClientRects()].map(x => Math.round(x.top))).size === 1; })), '項目名が 2 行に折れない');
   assert.deepEqual(errors, []); await ctx.close();
 });
 
@@ -594,7 +594,7 @@ test('A2-2: 主チャンネルがちがう記録（排気）との比較は、�
   await openDetail(page, 'r4'); await page.click('[data-action="best-compare"]'); await page.waitForSelector('#cmpTable');
   const row = k => page.$$eval(`#cmpTable tbody tr[data-k="${k}"] td`, tds => tds.map(t => t.textContent.trim()));
   const ft = await row('fcTemp'), dt = await row('dropTemp'), tot = await row('total');
-  assert.match(ft[2], /\d+\.\d℃/, '値は出す'); assert.ok(!/差/.test(ft[2]) || /差\s*$/.test(ft[2]), `温度の差は空: ${ft[2]}`); assert.ok(!/差 [+-±]/.test(ft[2]) && !/差 [+-±]/.test(dt[2]), `${ft[2]} / ${dt[2]}`);
+  assert.match(ft[2], /\d+\.\d℃/, '値は出す'); assert.match(ft[2], /差 —$/, `温度の差は空: ${ft[2]}`); assert.match(dt[2], /差 —$/, `温度の差は空: ${dt[2]}`);
   assert.match(ft[3], /差 [+-±]/, 'ふつうの記録(r2)の差は出る'); assert.match(tot[2], /差 [+-±]/, '時間の差は出る');
   assert.match(await page.textContent('#cmpRoleNote'), /排気の記録のため、温度の差は出しません/);
   assert.match(await page.textContent('#detailLegend .lg.ov >> nth=0'), /ベスト1（排気）/); assert.ok(!/（排気）/.test(await page.textContent('#detailLegend .lg.ov >> nth=1')));
