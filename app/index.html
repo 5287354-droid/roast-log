@@ -1148,8 +1148,9 @@ function mergeRecords(local, incoming, now = Date.now()) {
   (Array.isArray(local) ? local : []).forEach(x => { if (!ok(x)) { list.push(x); return; } if (!idx.has(x.id)) idx.set(x.id, list.length); list.push(x); });
   (Array.isArray(incoming) ? incoming : []).forEach(x => {
     if (!ok(x)) { out.skipped.push(x); return; }
-    if (!idx.has(x.id)) { idx.set(x.id, list.length); list.push(x); out.added.push(x.id); return; }
-    const i = idx.get(x.id), cur = list[i], a = recStamp(x), b = recStamp(cur);
+    const a = recStamp(x);
+    if (!idx.has(x.id)) { if (a > now + DAY_MS) { out.conflicts.push(x.id); return; } idx.set(x.id, list.length); list.push(x); out.added.push(x.id); return; }   // 未来の時刻の記録は足さない（足すと、あとから正しい更新で上書きできなくなる）
+    const i = idx.get(x.id), cur = list[i], b = recStamp(cur);
     if (a > b && a > now + DAY_MS) out.conflicts.push(x.id);   // 未来の時刻（端末の時計の狂い）で手元を上書きさせない
     else if (a > b) { list[i] = x; out.updated.push(x.id); }
     else if (a < b) out.same.push(x.id);
@@ -1158,8 +1159,8 @@ function mergeRecords(local, incoming, now = Date.now()) {
   });
   out.list = list; return out;
 }
-// 送り元として受けてよいオリジン（機器のアドレス・同じ家の中）
-const SENDER_RE = /^http:\/\/(roast(-[0-9a-f]{4})?\.local|192\.168\.\d+\.\d+|10\.\d+\.\d+\.\d+|172\.(1[6-9]|2\d|3[01])\.\d+\.\d+)(:\d+)?$/;
+// 送り元として受けてよいオリジン（機器のアドレス・同じ家の中）。機器の名前は設定で変えられるので、.local はどの名前でも通す
+const SENDER_RE = /^http:\/\/([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\.local|192\.168\.\d+\.\d+|10\.\d+\.\d+\.\d+|172\.(1[6-9]|2\d|3[01])\.\d+\.\d+)(:\d+)?$/;
 const SENDER_LOCAL_RE = /^http:\/\/(127\.0\.0\.1|localhost)(:\d+)?$/;   // 試験用。allowLocal のときだけ
 const senderOriginOk = (o, allowLocal) => typeof o === 'string' && (SENDER_RE.test(o) || (allowLocal === true && SENDER_LOCAL_RE.test(o)));
 
@@ -3530,7 +3531,7 @@ function csvAll() {
 }
 const exportAll = async () => {
   const ok = await offerFile(`焙煎記録バックアップ_${stamp()}.json`, JSON.stringify({ app: 'roastlog', version: 2, exportedAt: new Date().toISOString(), roasts: S.roasts, beans: S.beans, settings: S.settings }, null, 1));
-  if (ok && Store.mode !== 'cloud' && !window.claude) { markBackup('file'); if (S.view === 'home') renderHome(); }   // 控えのすすめ用に、書き出した時刻を覚える（claude.ai 版では何もしない）
+  if (ok && Store.mode !== 'cloud' && !window.claude) { markBackup('file'); if (S.view === 'home') renderHome(); }   // 書き出しのすすめ用に、書き出した時刻を覚える（claude.ai 版では何もしない）
 };
 // 取り込む記録の検査（形式・正規化・v1 の points の作り直し・claude.ai の大きさ）。戻り値 {good, bad}（bad は理由の文字列）
 function prepImport(roasts) {
@@ -3561,9 +3562,9 @@ async function applyIncoming({ roasts, beans, settings: inSet }) {
       if (Object.keys(DEFAULTS).every(typeOk)) newSet = m;
     } catch { newSet = null; }
   }
-  const setIn = !!newSet;
+  const setIn = !!newSet, setRejected = !!inSet && !hadSet && !newSet;
   S.roasts = rm.list; S.beans = bm.list; if (setIn) S.settings = newSet;
-  const n = { added: rm.added.length, updated: rm.updated.length, same: rm.same.length, conflicts: rm.conflicts.length, skipped: rm.skipped.length, beansAdded: bm.added.length, beansUpdated: bm.updated.length, failed: 0 };
+  const n = { added: rm.added.length, updated: rm.updated.length, same: rm.same.length, conflicts: rm.conflicts.length, skipped: rm.skipped.length, beansAdded: bm.added.length, beansUpdated: bm.updated.length, setRejected, failed: 0 };
   const changed = n.added + n.updated + n.beansAdded + n.beansUpdated > 0 || setIn;
   if (Store.mode !== 'cloud') {
     if (changed && !Store.writeCache() && lsOK) { S.roasts = prev.roasts; S.beans = prev.beans; S.settings = prev.settings; quotaToast(); return null; }   // 端末に書けなかったら元に戻す（端末が使えない sandbox では、メモリだけに残す）
@@ -3590,7 +3591,7 @@ async function importJson(file) {
     if (n.failed) { savedToast(false); return; }
     refreshAfterImport();
     const tooBig = bad.filter(x => /大きすぎ/.test(x)).length;
-    const keep = n.conflicts ? `（同じ時刻で中身が違う ${n.conflicts} 件は、いまの記録を残しました）` : '';
+    const keep = (n.conflicts ? `（うまく合わせられなかった ${n.conflicts} 件は、いまの記録をそのまま残しました）` : '') + (n.setRejected ? '（設定は形が合わないため読み込みませんでした）' : '');
     if (tooBig) toast(`${tooBig} 件は大きすぎて claude.ai に保存できないため読み込みませんでした。${good.length} 件を読み込みました`, { err: true, ms: 7000 });
     else toast((bad.length ? `${good.length} 件を読み込みました（${bad.length} 件は形式が正しくないため除きました）` : '読み込みました') + keep);
   } catch { toast('このファイルは読み込めませんでした。書き出したバックアップ（.json）を選んでください'); }
@@ -3640,7 +3641,7 @@ function sendToViewer() {
       sendEnd();
       if (d.ok === false) { toast(d.reason === 'cancel' ? '受け取りをやめました' : d.reason === 'error' ? '見る用ページで保存できませんでした。見る用ページのタブを確かめてください' : '見る用ページで受け取りませんでした', { err: d.reason !== 'cancel' }); return; }
       const num = v => Number.isFinite(+v) ? +v : 0, ad = num(d.added), up = num(d.updated), cf = num(d.conflicts);
-      markBackup('viewer'); toast(`見る用ページに送りました（新しく ${ad} 件・更新 ${up} 件）` + (cf ? `。同じ時刻で中身が違う ${cf} 件は、見る用ページにある記録を残しました` : ''), { ms: 5000 }); if (S.view === 'home') renderHome(); else if (S.view === 'settings') renderSettings();
+      markBackup('viewer'); toast(`見る用ページに送りました（新しく ${ad} 件・更新 ${up} 件）` + (cf ? `。うまく合わせられなかった ${cf} 件は、見る用ページにある記録をそのまま残しました` : ''), { ms: 5000 }); if (S.view === 'home') renderHome(); else if (S.view === 'settings') renderSettings();
     }
   };
   window.addEventListener('message', st.h);
@@ -3677,7 +3678,7 @@ function viewerBoot() {
     if (!n || n.failed) { toast('受け取れませんでした。この端末の保存場所がいっぱいかもしれません', { err: true, ms: 6000 }); reply({ ok: false, reason: 'error' }); return; }
     markBackup('viewer');
     const total = n.added + n.updated;
-    toast(`${total} 件受け取りました（新しく ${n.added} 件・更新 ${n.updated} 件）` + (n.conflicts ? `。同じ時刻で中身が違う ${n.conflicts} 件は、ここにある記録を残しました` : ''), { ms: 5000 });
+    toast(`${total} 件受け取りました（新しく ${n.added} 件・更新 ${n.updated} 件）` + (n.conflicts ? `。うまく合わせられなかった ${n.conflicts} 件は、ここにある記録をそのまま残しました` : '') + (n.setRejected ? '。設定は形が合わないため受け取りませんでした' : ''), { ms: 5000 });
     reply({ ok: true, n: total, added: n.added, updated: n.updated, conflicts: n.conflicts });
     try { navigator.storage && navigator.storage.persist && navigator.storage.persist(); } catch {}
     refreshAfterImport();

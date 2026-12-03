@@ -83,8 +83,8 @@ test('mergeRecords: 豆（updatedAt なし・createdAt だけ）でも動く', (
 });
 
 test('senderOriginOk: 機器・家の中のアドレスだけ', () => {
-  for (const o of ['http://roast.local', 'http://roast-a1b2.local', 'http://192.168.4.1', 'http://10.0.0.5', 'http://172.20.1.1', 'http://172.16.0.1', 'http://172.31.9.9', 'http://roast.local:80']) assert.equal(C.senderOriginOk(o), true, o);
-  for (const o of ['https://evil.example', 'http://roast.local.evil.com', 'http://172.32.0.1', 'http://172.15.0.1', 'null', 'https://roast.local', '', undefined, null, 'http://roast-zzzz.local', 'http://evil.com/http://roast.local', 'http://192.168.4.1.evil.com', 'http://roast.local/x', 'http://127.0.0.1', 'http://127.0.0.1:8787', 'http://localhost:8787', 'http://localhost']) assert.equal(C.senderOriginOk(o), false, String(o));
+  for (const o of ['http://roast.local', 'http://roast-a1b2.local', 'http://192.168.4.1', 'http://10.0.0.5', 'http://172.20.1.1', 'http://172.16.0.1', 'http://172.31.9.9', 'http://roast.local:80', 'http://roast-zzzz.local', 'http://kitchen.local', 'http://my-roaster2.local']) assert.equal(C.senderOriginOk(o), true, o);
+  for (const o of ['https://evil.example', 'http://roast.local.evil.com', 'http://172.32.0.1', 'http://172.15.0.1', 'null', 'https://roast.local', '', undefined, null, 'http://-bad.local', 'http://a_b.local', 'http://evil.com/http://roast.local', 'http://192.168.4.1.evil.com', 'http://roast.local/x', 'http://127.0.0.1', 'http://127.0.0.1:8787', 'http://localhost:8787', 'http://localhost']) assert.equal(C.senderOriginOk(o), false, String(o));
 });
 
 test('senderOriginOk: allowLocal === true のときだけ localhost・127.0.0.1 を許す（試験用）', () => {
@@ -102,4 +102,10 @@ test('mergeRecords: 未来（now+1日より先）の時刻の incoming は手元
   assert.equal(m2.list[0].memo, 'soon'); assert.deepEqual(J(m2.updated), ['a']);
   const m3 = C.mergeRecords(local, [R('a', { savedAt: now + 2 * 86400000, memo: 'future' })]);   // now 省略（実際の現在）でも、過去の手元は 2 日先で上書きされない
   assert.deepEqual(J(m3.conflicts), []);   // 実際の現在より遙かに過去の時刻なので通常の比較
+});
+
+test('mergeRecords: 未来の時刻の新しい記録は足さない（conflicts）', () => {
+  const now = Date.UTC(2026, 11, 3);
+  const r = C.mergeRecords([], [{ id: 'f', savedAt: now + 3 * 86400000 }, { id: 'g', savedAt: now }], now);
+  assert.equal(JSON.stringify(r.added), '["g"]'); assert.equal(JSON.stringify(r.conflicts), '["f"]'); assert.equal(r.list.length, 1);
 });
