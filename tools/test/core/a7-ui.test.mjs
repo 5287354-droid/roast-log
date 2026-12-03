@@ -59,6 +59,7 @@ async function mkCtx({ seeds = {}, viewport = { width: 390, height: 900 } } = {}
   await ctx.route(/fonts\.(googleapis|gstatic)\.com/, r => r.abort());
   await ctx.addInitScript(([vurl, seeds]) => {
     window.__RL_VIEWER_URL = vurl;
+    window.__RL_ALLOW_LOCAL_SENDER = true;   // 試験の送り元は http://127.0.0.1（本番では localhost 系は受け取らない）
     const s = seeds[location.origin];
     if (s && !localStorage.getItem('__seeded_once')) { Object.entries(s).forEach(([k, v]) => localStorage.setItem(k, v)); localStorage.setItem('__seeded_once', '1'); }
   }, [vsrv.url, seeds]);
@@ -111,7 +112,7 @@ test('(a)(b)(c) 送る→確かめて受け取る→新しい方が残る／も�
     const vc = JSON.parse(await ls(pop, 'roastlog.cache'));
     assert.deepEqual(vc.roasts.map(r => r.id + ':' + r.memo).sort(), ['x1:viewer-new', 'x2:device-2', 'x3:device-3'], '端末の保存にも入る');
     await hasToast(pop, /受け取りました|件受け取/);
-    await hasToast(page, /見る用ページに 3 件送りました/);
+    await hasToast(page, /見る用ページに送りました（新しく 2 件・更新 0 件）/);
     // 機器版: roastlog.cache は1文字も変わらない。roastlog.backup が書かれる
     assert.equal(await ls(page, 'roastlog.cache'), before, '機器版の記録は変わらない');
     const bk = JSON.parse(await ls(page, 'roastlog.backup')); assert.equal(bk.kind, 'viewer'); assert.ok(Math.abs(bk.at - Date.now()) < 60000);
@@ -122,7 +123,7 @@ test('(a)(b)(c) 送る→確かめて受け取る→新しい方が残る／も�
     const pop2 = await clickSend(page);
     await pop2.waitForSelector('#recvSheet'); await pop2.click('#recvSheet [data-r="1"]');
     await hasToast(pop2, /0 件受け取りました（新しく 0 件・更新 0 件）/);
-    await hasToast(page, /見る用ページに 3 件送りました/);
+    await hasToast(page, /見る用ページに送りました（新しく 0 件・更新 0 件）/);
     assert.deepEqual(await memos(pop2), ['x1:viewer-new', 'x2:device-2', 'x3:device-3']);
     assert.equal(await ls(page, 'roastlog.cache'), before);
     await pop2.close();
@@ -221,7 +222,7 @@ test('(h) 控えのすすめ: 31日前なら出る／あとでで消える／焙
   try {
     const { page, errors } = await openPage(ctx, sim.url + '/');
     await page.waitForSelector('#backupNote');
-    assert.match(await page.textContent('#backupNote'), /最後に控えてから 3[01] 日たちました/);
+    assert.match(await page.textContent('#backupNote'), /最後に記録を書き出して（または見る用ページへ送って）から 3[01] 日たちました/);
     for (const a of ['backup-export', 'send-viewer', 'backup-snooze']) assert.equal(await page.isVisible(`#backupNote [data-action="${a}"]`), true, a);
     await page.click('#backupNote [data-action="backup-snooze"]');
     await waitFor(async () => !(await page.$('#backupNote')), 'あとでで消える');
@@ -243,7 +244,7 @@ test('(h) 控えのすすめ: 一度も控えていなくて記録3件で出る�
   const c1 = await mkCtx({ seeds: { [sim.url]: { 'roastlog.cache': cacheOf(deviceRoasts()) } } });
   try {
     const { page } = await openPage(c1, sim.url + '/');
-    await page.waitForSelector('#backupNote'); assert.match(await page.textContent('#backupNote'), /まだ一度も控えていません/);
+    await page.waitForSelector('#backupNote'); assert.match(await page.textContent('#backupNote'), /まだ一度も、記録をファイルに書き出したり見る用ページへ送ったりしていません/);
   } finally { await c1.close(); }
   const c2 = await mkCtx({ seeds: { [sim.url]: { 'roastlog.cache': cacheOf(deviceRoasts()), 'roastlog.backup': JSON.stringify({ at: Date.now() - 29 * DAY, kind: 'file' }) } } });
   try {
@@ -313,7 +314,53 @@ test('(j) 確かめシートで「やめる」→ 何も足されず、機器版
     assert.equal(await ls(pop, 'roastlog.backup'), null);
     assert.equal(await ls(page, 'roastlog.backup'), null, '機器版に控えの印を付けない');
     assert.equal(await ls(page, 'roastlog.cache'), before);
+    await hasToast(page, /受け取りをやめました/);
     assert.ok(!(await toasts(page)).some(t => /送りました/.test(t)), '送りました、と出さない');
+    assert.equal(await page.$('#sendViewerBtn:disabled'), null);
     assert.deepEqual(errors, []);
   } finally { await ctx.close(); }
+});
+
+// ============ 見る用ページの時間切れ ============
+test('見る用ページ: ready を送ってもデータが来ないと、時間切れで #recvNote が変わる', async () => {
+  const ctx = await mkCtx({ seeds: { [vsrv.origin]: { 'roastlog.cache': cacheOf(viewerRoasts()) } } });
+  await ctx.addInitScript(() => { window.__RL_RECV_TIMEOUT_MS = 1200; });
+  const FAKE = 'http://fake-opener.example/';
+  await ctx.route(FAKE + '**', route => route.fulfill({ status: 200, contentType: 'text/html', body: '<!doctype html><title>fake</title><body>fake</body>' }));
+  try {
+    const fake = await ctx.newPage(); await fake.goto(FAKE);
+    const popP = fake.waitForEvent('popup');
+    await fake.evaluate(u => { window.open(u + '#recv=timeoutnonce1234', '_blank'); }, vsrv.url);   // ready には返事をしない（データを送らない）
+    const pop = await popP; await pop.waitForLoadState();
+    await pop.waitForFunction(() => document.querySelector('#modeChip')?.textContent !== '読み込み中');
+    await pop.waitForSelector('#recvNote');
+    assert.match(await pop.textContent('#recvNote'), /受け取りを待っています/);
+    await waitFor(async () => /受け取れませんでした。もう一度、機器のページで『見る用ページへ送る』を押してください/.test(await pop.textContent('#recvNote')), '時間切れの文言');
+    assert.deepEqual(await memos(pop), ['x1:viewer-new']);
+    assert.match(await pop.textContent('#viewerNote'), /機器のページで消した記録は、ここでは消えません/);
+  } finally { await ctx.close(); }
+});
+
+// ============ 容量の注意の「あとで」 ============
+test('容量の注意: あとでで30日出ない（roastlog.capSnooze）。claude.ai 版（window.claude あり）では出ない', async () => {
+  const big = JSON.parse(cacheOf(deviceRoasts())); big.roasts[0].memo = 'x'.repeat(2100000);
+  const text = JSON.stringify(big);
+  const c1 = await mkCtx({ seeds: { [sim.url]: { 'roastlog.cache': text, 'roastlog.backup': JSON.stringify({ at: Date.now(), kind: 'file' }) } } });
+  try {
+    const { page, errors } = await openPage(c1, sim.url + '/');
+    await page.waitForSelector('#capNote [data-action="cap-snooze"]');
+    await page.click('#capNote [data-action="cap-snooze"]');
+    await waitFor(async () => !(await page.$('#capNote')), 'あとでで消える');
+    const sn = +(await ls(page, 'roastlog.capSnooze')); assert.ok(sn > Date.now() + 29 * DAY && sn < Date.now() + 31 * DAY, '30日後');
+    await page.reload(); await page.waitForFunction(() => document.querySelector('#modeChip')?.textContent !== '読み込み中');
+    await sleep(300); assert.equal(await page.$('#capNote'), null, 'リロードしても出ない');
+    assert.deepEqual(errors, []);
+  } finally { await c1.close(); }
+  const c2 = await mkCtx({ seeds: { [sim.url]: { 'roastlog.cache': text } } });
+  await c2.addInitScript(() => { window.claude = { complete: async () => '' }; });
+  try {
+    const { page } = await openPage(c2, sim.url + '/'); await sleep(500);
+    assert.equal(await page.$('#capNote'), null, 'window.claude があれば容量の注意は出ない');
+    assert.equal(await page.$('#backupNote'), null, 'window.claude があれば書き出しのすすめも出ない');
+  } finally { await c2.close(); }
 });

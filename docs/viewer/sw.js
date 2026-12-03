@@ -14,12 +14,14 @@ self.addEventListener('activate', e => {
 function networkFirst(req) {
   return new Promise(resolve => {
     let done = false;
-    const fallback = () => caches.match(req, { ignoreSearch: true }).then(r => r || caches.match('./')).then(r => r || Response.error());
+    let bad = null;   // ok でない応答。キャッシュにも無ければこれを返す
+    const fallback = () => caches.match(req, { ignoreSearch: true }).then(r => r || caches.match('./')).then(r => r || bad || Response.error());
     const t = setTimeout(() => { if (!done) { done = true; fallback().then(resolve); } }, 3000);
     fetch(req).then(res => {
       clearTimeout(t);
-      if (res && res.ok) { const copy = res.clone(); caches.open(CACHE).then(c => c.put(req, copy)).catch(() => {}); }
-      if (!done) { done = true; resolve(res); }
+      if (res && res.ok) { const copy = res.clone(); caches.open(CACHE).then(c => c.put(req, copy)).catch(() => {}); if (!done) { done = true; resolve(res); } return; }
+      bad = res;
+      if (!done) { done = true; fallback().then(resolve); }
     }).catch(() => { clearTimeout(t); if (!done) { done = true; fallback().then(resolve); } });
   });
 }

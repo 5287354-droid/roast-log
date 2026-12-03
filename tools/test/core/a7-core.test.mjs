@@ -83,6 +83,23 @@ test('mergeRecords: 豆（updatedAt なし・createdAt だけ）でも動く', (
 });
 
 test('senderOriginOk: 機器・家の中のアドレスだけ', () => {
-  for (const o of ['http://roast.local', 'http://roast-a1b2.local', 'http://192.168.4.1', 'http://10.0.0.5', 'http://172.20.1.1', 'http://172.16.0.1', 'http://172.31.9.9', 'http://127.0.0.1', 'http://127.0.0.1:8787', 'http://localhost:8787', 'http://roast.local:80']) assert.equal(C.senderOriginOk(o), true, o);
-  for (const o of ['https://evil.example', 'http://roast.local.evil.com', 'http://172.32.0.1', 'http://172.15.0.1', 'null', 'https://roast.local', '', undefined, null, 'http://roast-zzzz.local', 'http://evil.com/http://roast.local', 'http://192.168.4.1.evil.com', 'http://roast.local/x']) assert.equal(C.senderOriginOk(o), false, String(o));
+  for (const o of ['http://roast.local', 'http://roast-a1b2.local', 'http://192.168.4.1', 'http://10.0.0.5', 'http://172.20.1.1', 'http://172.16.0.1', 'http://172.31.9.9', 'http://roast.local:80']) assert.equal(C.senderOriginOk(o), true, o);
+  for (const o of ['https://evil.example', 'http://roast.local.evil.com', 'http://172.32.0.1', 'http://172.15.0.1', 'null', 'https://roast.local', '', undefined, null, 'http://roast-zzzz.local', 'http://evil.com/http://roast.local', 'http://192.168.4.1.evil.com', 'http://roast.local/x', 'http://127.0.0.1', 'http://127.0.0.1:8787', 'http://localhost:8787', 'http://localhost']) assert.equal(C.senderOriginOk(o), false, String(o));
+});
+
+test('senderOriginOk: allowLocal === true のときだけ localhost・127.0.0.1 を許す（試験用）', () => {
+  for (const o of ['http://127.0.0.1', 'http://127.0.0.1:8787', 'http://localhost:8787', 'http://localhost']) { assert.equal(C.senderOriginOk(o, true), true, o); assert.equal(C.senderOriginOk(o, false), false, o); assert.equal(C.senderOriginOk(o, 'yes'), false, o); }
+  for (const o of ['https://localhost', 'http://localhost.evil.com', 'http://127.0.0.1.evil.com', 'http://localhost:80/x']) assert.equal(C.senderOriginOk(o, true), false, o);
+  assert.equal(C.senderOriginOk('http://roast.local', true), true);
+});
+
+test('mergeRecords: 未来（now+1日より先）の時刻の incoming は手元を上書きせず conflicts', () => {
+  const now = 10 * 86400000;
+  const local = [R('a', { savedAt: now - 1000, memo: 'mine' })];
+  const m = C.mergeRecords(local, [R('a', { savedAt: now + 2 * 86400000, memo: 'future' })], now);
+  assert.equal(m.list[0].memo, 'mine'); assert.deepEqual(J(m.conflicts), ['a']); assert.deepEqual(J(m.updated), []);
+  const m2 = C.mergeRecords(local, [R('a', { savedAt: now + 86400000 - 1, memo: 'soon' })], now);   // 1日以内の先は許す
+  assert.equal(m2.list[0].memo, 'soon'); assert.deepEqual(J(m2.updated), ['a']);
+  const m3 = C.mergeRecords(local, [R('a', { savedAt: now + 2 * 86400000, memo: 'future' })]);   // now 省略（実際の現在）でも、過去の手元は 2 日先で上書きされない
+  assert.deepEqual(J(m3.conflicts), []);   // 実際の現在より遙かに過去の時刻なので通常の比較
 });

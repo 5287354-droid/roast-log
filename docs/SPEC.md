@@ -709,7 +709,7 @@ TcDriver* makeDriver(uint8_t idx);  // ビルドフラグ -DTC_DRIVER_MAX31856 /
 |---|---|
 | V1 | 見る用ページは **https://5287354-droid.github.io/roast-log/app/** に固定。中身は `app/index.html` そのもの（pages.yml がコピーし `cmp` で同一を確かめる）。`docs/viewer/` の sw.js・manifest・アイコンを同じ場所に置く |
 | V2 | 判定: `VIEWER`（claude.ai でなく、パスに `/roast-log/app/`、https か localhost）と `NO_DEVICE`（http でない、または VIEWER）。機器につながらない判定は NO_DEVICE に置き換える。claude.ai 版の動きは変えない |
-| V3 | 送り方: 機器版の「見る用ページへ送る」→ `window.open(VIEWER_URL#recv=<nonce>)` → 見る用ページが opener へ ready（nonce だけ）→ 機器版は `e.source===win`・`e.origin===VIEWER_ORIGIN`・nonce 一致のときだけ、宛先 VIEWER_ORIGIN で記録を送る。見る用ページは送り元が許可リスト（roast(-xxxx).local、プライベート IP、localhost）に合うときだけ、件数と送り元を見せて確かめてから受け取る。見る用ページから記録を返すことはしない。焙煎中は送れない。15秒で打ち切り、ファイルの書き出しを案内 |
+| V3 | 送り方: 機器版の「見る用ページへ送る」→ `window.open(VIEWER_URL#recv=<nonce>)` → 見る用ページが opener へ ready（nonce だけ）→ 機器版は `e.source===win`・`e.origin===VIEWER_ORIGIN`・nonce 一致のときだけ、宛先 VIEWER_ORIGIN で記録を送る。見る用ページは送り元が許可リスト（roast(-xxxx).local、プライベート IP。localhost は試験のときだけ）に合うときだけ、件数と送り元を見せて確かめてから受け取る。見る用ページから記録を返すことはしない。焙煎中は送れない。30秒で打ち切り、ファイルの書き出しを案内 |
 | V4 | マージ（`RoastCore.mergeRecords`）: 無ければ足す／`recStamp`（updatedAt・savedAt の大きい方、無ければ startedAt）が新しい方を残す／同じ時刻で中身が違えば手元を残して件数を知らせる／**消さない**。豆にも `updatedAt` を付ける。設定は受け取り側に無いときだけ。将来の機器への控え（K3）でも使う |
 | V5 | ファイルの読み込みもマージに変える（古いバックアップで新しい編集を消さない）。書き込みは1回にまとめ、失敗したら元に戻す |
 | V6 | 見る用ページでも記録は書ける。ただし「ここで書いた記録は機器のページには戻りません」と出す。Android は「ホーム画面に追加」を案内。iPhone は Safari のブックマークを案内（ホーム画面のアイコンは別の保存場所のため） |
