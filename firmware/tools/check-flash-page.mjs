@@ -63,6 +63,7 @@ ok(!/href="\.\.\/[^"]*\.md"/.test(html), 'docs の .md への相対リンクが�
 for (const h of [...html.matchAll(/href="(\.\.?\/[^"#]+)"/g)].map(x => x[1])) ok(fs.existsSync(path.join(DIR, h)), `リンク先がある: ${h}`);
 
 // ---- manifest
+const improvName = /CMD_GET_INFO, \{"([^"]+)"/.exec(fs.readFileSync(path.join(ROOT, 'firmware', 'src', 'main.cpp'), 'utf8'))[1];
 const fwVer = /#define FW_VERSION "([^"]+)"/.exec(fs.readFileSync(path.join(ROOT, 'firmware', 'include', 'config.h'), 'utf8'))[1];
 const radios = [...html.matchAll(/value="(manifest[^"]*\.json)"/g)].map(x => x[1]);
 ok(radios.length >= 2, `アンプの選択肢 ${radios.join(', ')}`);
@@ -72,7 +73,8 @@ const NAMES = ['bootloader.bin', 'partitions.bin', 'boot_app0.bin', 'firmware.bi
 for (const f of radios) {
   const j = JSON.parse(fs.readFileSync(path.join(DIR, f), 'utf8'));
   ok(j.version === fwVer, `${f}: version ${j.version} がファーム ${fwVer} と同じ`);
-  ok(!j.new_install_prompt_erase, `${f}: 消去の選択肢を出さない（NVS を消さない）`);
+  ok(j.new_install_prompt_erase === true, `${f}: 機器を見分けられないときは消すかどうか聞く（黙って全部消さない）`);
+  ok(j.name === improvName, `${f}: name ${j.name} が機器の名乗る名前 ${improvName} と同じ（違うと更新でなく新規扱いになり Wi-Fi ごと消える）`);
   ok(Array.isArray(j.builds) && j.builds.length > 0, `${f}: builds がある`);
   for (const b of j.builds) {
     ok(['ESP32', 'ESP32-C3'].includes(b.chipFamily), `${f}: chipFamily ${b.chipFamily}`);

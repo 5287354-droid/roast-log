@@ -727,3 +727,5 @@ TcDriver* makeDriver(uint8_t idx);  // ビルドフラグ -DTC_DRIVER_MAX31856 /
 - 決定: 送る先を **https://5287354-droid.github.io/roast-log/recv/**（app/index.html と同じファイル。SW の scope `/roast-log/app/` の外なので、ふつうのタブで開く）にする。受け取りの手順・検査（source/origin/nonce・許可リスト・確かめ）は 9.11 のまま。保存場所はオリジンが同じなので、ホーム画面のアプリと共有される
 - 受け取り専用の入り口（RECV）では SW を登録せず、manifest も足さない。受け取ったら「ホーム画面のアイコンから見られます。このタブは閉じてかまいません」と「見る用ページを開く」を出す
 - アプリとして開いている（display-mode: standalone）ときは「ホーム画面に追加すると…」の案内を出さない
+- **書き込みで Wi-Fi が消えた原因（実機、2026-12-03）**: ESP Web Tools は、機器が Improv で名乗る名前（`RoastLog`）と manifest の name（「焙煎記録ノート（MAX31855 版）」）が違うと「新規インストール」と見なし、`new_install_prompt_erase:false` では**黙って全部消してから**書く（esp-web-tools 10.4.0 の install-dialog.js で確認）。9.6 の「NVS を消さない」は部品の分け方だけでは守れていなかった
+- 決定: manifest の name を `RoastLog` にそろえる（同じなら「UPDATE」＝消さない）。`new_install_prompt_erase:true`（見分けられないときは消すかを聞く）。ファームを **0.2.1** に上げる（版が同じだと UPDATE が出ない）。以後、アプリかファームを変えて公開するときは必ず FW_VERSION を上げる。check-flash-page に name の一致と prompt_erase の検査を足す。書き込みページの案内を「2回目からは BOOT を押さない・Erase device のチェックを付けない」に直す

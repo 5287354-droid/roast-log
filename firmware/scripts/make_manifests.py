@@ -5,6 +5,7 @@
 
 - manifest.json        : MAX31855 版（xiao_c3 = ESP32-C3 / esp32dev = ESP32）
 - manifest-31856.json  : MAX31856 版（xiao_c3_31856 = ESP32-C3）
+- 機器を見分けられない（BOOT ボタンで書き込みモードにした等）ときは、黙って全部消さずに「消しますか」と聞く（new_install_prompt_erase: true）。
 - parts は bootloader / パーティション表 / boot_app0 / app / LittleFS の 5 つ。NVS の領域には書かない。
 - flashparts.json が無い env は、既存の manifest の build を残す。
 """
@@ -18,9 +19,12 @@ flash = os.path.join(root, "docs", "flash")
 ver = re.search(r'#define FW_VERSION "([^"]+)"', open(os.path.join(root, "firmware", "include", "config.h"), encoding="utf-8").read()).group(1)
 FAMILY = {"esp32": "ESP32", "esp32c3": "ESP32-C3"}
 
+# name は機器が Improv で名乗る名前（main.cpp の CMD_GET_INFO の "RoastLog"）と同じにする（SPEC 9.12）。
+# 違うと ESP Web Tools は「別の機器への新規インストール」と見なし、NVS（Wi-Fi・補正値）ごと全部消す。
+FW_NAME = "RoastLog"
 MANIFESTS = {
-    "manifest.json": ("焙煎記録ノート（MAX31855 版）", ["xiao_c3", "esp32dev"]),
-    "manifest-31856.json": ("焙煎記録ノート（MAX31856 版）", ["xiao_c3_31856"]),
+    "manifest.json": (FW_NAME, ["xiao_c3", "esp32dev"]),
+    "manifest-31856.json": (FW_NAME, ["xiao_c3_31856"]),
 }
 
 
@@ -46,7 +50,7 @@ for fn, (name, envs) in MANIFESTS.items():
             builds += [x for x in old.get("builds", []) if any("firmware/%s/" % env in p["path"] for p in x["parts"])]
         else:
             builds.append(b)
-    m = {"name": name, "version": ver, "new_install_prompt_erase": False, "builds": builds}
+    m = {"name": name, "version": ver, "new_install_prompt_erase": True, "builds": builds}
     with open(path, "w", encoding="utf-8") as f:
         json.dump(m, f, ensure_ascii=False, indent=2)
         f.write("\n")
