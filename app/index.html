@@ -600,7 +600,11 @@ table.cmp .cd { font-family: var(--font-num); font-size: 13px; color: var(--mute
         <button class="btn ghost" data-action="export-json">全データを書き出す</button>
         <button class="btn ghost" data-action="csv-all">一覧をCSVで書き出す</button>
       </div>
-      <div class="field"><label class="label" for="importFile">バックアップから読み込む（同じ記録は上書き）</label><input id="importFile" type="file" accept=".json,application/json"></div>
+      <div class="field" id="sendViewerBox" hidden>
+        <button class="btn ghost" id="sendViewerBtn" data-action="send-viewer">見る用ページへ送る</button>
+        <p class="small muted" style="margin:6px 0 0" id="sendViewerHint">機器の電源を切っても、記録を見られるようになります</p>
+      </div>
+      <div class="field"><label class="label" for="importFile">バックアップから読み込む（同じ記録は新しい方を残します）</label><input id="importFile" type="file" accept=".json,application/json"></div>
       <div id="exportFallback" class="stack" hidden>
         <p class="small muted" style="margin:0">ファイルとして保存できなかったため、下の内容をコピーして保存してください。</p>
         <textarea id="exportText" readonly style="min-height:140px"></textarea>
@@ -1130,9 +1134,35 @@ function compareRows(a, bs) {
   });
 }
 
+// ---- 記録のマージ（見る用ページへ送る・ファイルから読み込む。V4）。消さない。同じ記録は新しい方を残す ----
+const toMs = v => { if (typeof v === 'number') return Number.isFinite(v) ? v : 0; if (typeof v === 'string' && v) { const n = Date.parse(v); return Number.isFinite(n) ? n : 0; } return 0; };
+// 記録の「新しさ」。updatedAt・savedAt の大きい方。どちらも無ければ startedAt（なければ createdAt）
+function recStamp(r) { if (!r || typeof r !== 'object') return 0; return Math.max(toMs(r.updatedAt), toMs(r.savedAt)) || toMs(r.startedAt) || toMs(r.createdAt) || 0; }
+const stableStr = v => JSON.stringify(v, (k, x) => x && typeof x === 'object' && !Array.isArray(x) ? Object.keys(x).sort().reduce((o, key) => (o[key] = x[key], o), {}) : x);
+// local に incoming を足す。入力の配列は書き換えない。list は新しい配列
+function mergeRecords(local, incoming) {
+  const out = { list: [], added: [], updated: [], same: [], conflicts: [], skipped: [] };
+  const ok = x => x && typeof x === 'object' && !Array.isArray(x) && x.id != null && x.id !== '';
+  const list = []; const idx = new Map();
+  (Array.isArray(local) ? local : []).forEach(x => { if (!ok(x)) { list.push(x); return; } if (!idx.has(x.id)) idx.set(x.id, list.length); list.push(x); });
+  (Array.isArray(incoming) ? incoming : []).forEach(x => {
+    if (!ok(x)) { out.skipped.push(x); return; }
+    if (!idx.has(x.id)) { idx.set(x.id, list.length); list.push(x); out.added.push(x.id); return; }
+    const i = idx.get(x.id), cur = list[i], a = recStamp(x), b = recStamp(cur);
+    if (a > b) { list[i] = x; out.updated.push(x.id); }
+    else if (a < b) out.same.push(x.id);
+    else if (stableStr(x) === stableStr(cur)) out.same.push(x.id);
+    else out.conflicts.push(x.id);
+  });
+  out.list = list; return out;
+}
+// 送り元として受けてよいオリジン（機器のアドレス・同じ家の中）
+const SENDER_RE = /^http:\/\/(roast(-[0-9a-f]{4})?\.local|192\.168\.\d+\.\d+|10\.\d+\.\d+\.\d+|172\.(1[6-9]|2\d|3[01])\.\d+\.\d+|127\.0\.0\.1|localhost)(:\d+)?$/;
+const senderOriginOk = o => typeof o === 'string' && SENDER_RE.test(o);
+
 G.RoastCore = { boilPoint, calStats, calClean, trend, removeGap, ptAt, r1, median, withRor, rorInterp: withRor, evTime, stats, normalizeRecord, toV1Points, decimate, validate, valueAt,
   despike, rorLsq, rorCreate, rorPush, rorArm, rorSeries, tpCreate, tpPush, detectCharge,
-  REF_MAX, LABEL_MAX, refsClean, refLabel, refsAdd, refsRemove, refsRename, refsMove, refsPurge, interpAt, crossTime, primaryRole, overlayDiff, compareRows };
+  REF_MAX, LABEL_MAX, refsClean, refLabel, refsAdd, refsRemove, refsRename, refsMove, refsPurge, interpAt, crossTime, primaryRole, overlayDiff, compareRows, recStamp, mergeRecords, senderOriginOk };
 })(typeof window !== 'undefined' ? window : globalThis);
 // @core-end
 </script>
@@ -1177,6 +1207,13 @@ const DEFAULTS = {
 };
 const DRAFT_KEY = 'roastlog.draft';
 const CACHE_KEY = 'roastlog.cache';
+// 見る用ページ（Pages の /roast-log/app/）か。claude.ai（window.claude あり）では常に false。機器につながらない判定は NO_DEVICE
+const VIEWER = !(window.claude) && /\/roast-log\/app\//.test(location.pathname) && (location.protocol === 'https:' || /^(localhost|127\.0\.0\.1)$/.test(location.hostname));
+const NO_DEVICE = location.protocol !== 'http:' || VIEWER;   // https（claude.ai）・file://・見る用ページでは ESP32 に接続できない
+const VIEWER_URL = window.__RL_VIEWER_URL || 'https://5287354-droid.github.io/roast-log/app/';   // 試験は addInitScript で差し替える
+const VIEWER_ORIGIN = (() => { try { return new URL(VIEWER_URL).origin; } catch { return 'https://5287354-droid.github.io'; } })();
+const BACKUP_KEY = 'roastlog.backup';            // 最後の控え {at, kind:'file'|'viewer'}（見る用ページでは最後に受け取った時刻）
+const SNOOZE_KEY = 'roastlog.backupSnooze';      // 控えのすすめを「あとで」にした期限（ミリ秒）
 const PENDING_KEY = 'roastlog.pending';          // 送信待ち。この版が積むものには v:2 の印が付く（印の無いものは前の版 v1 が残したもの）
 const BAK_KEY = 'roastlog.pending.v1bak';        // 印の無い送信待ちを、端末の記録ごと退避したもの。自動では送らない
 
@@ -1232,7 +1269,7 @@ const Store = {
   db: null, mode: 'local',
   async init() {
     // ESP32 から配信されているか（http のときだけ /api/info を見る）。待たずに裏で調べる
-    if (location.protocol === 'http:' && typeof fetch === 'function') withTimeout(fetch('/api/info').then(r => r.ok ? r.json() : null), 2500).then(j => { if (j && j.proto) { S.device = j; onDeviceInfo(); } }).catch(() => {});
+    if (!NO_DEVICE && typeof fetch === 'function') withTimeout(fetch('/api/info').then(r => r.ok ? r.json() : null), 2500).then(j => { if (j && j.proto) { S.device = j; onDeviceInfo(); } }).catch(() => {});
     try {
       if (window.claude && typeof window.claude.use === 'function') {
         const d = await withTimeout(window.claude.use('db'), 10000).catch(() => null);
@@ -1587,7 +1624,7 @@ function Esp32WsSource(o) {
   }
   function open() {
     if (stopped) return; clearTimeout(timer);
-    if (location.protocol !== 'http:') { setSt('down', 'このページ（' + location.protocol.replace(':', '') + '）からは ESP32 に接続できません'); return; }
+    if (NO_DEVICE) { setSt('down', 'このページ（' + location.protocol.replace(':', '') + '）からは ESP32 に接続できません'); return; }
     if (!everLive && !tries) setSt('connecting', 'ESP32 に接続中…');
     let w; try { w = new WebSocket('ws://' + host + '/ws'); } catch { ws = null; retry(); return; }
     ws = w; lastMsg = Date.now();
@@ -1631,7 +1668,7 @@ const Sources = {
   active: ManualSource(), sig: '',
   // 自動: ESP32 から配信されている（/api/info が通った）なら esp32。https（claude.ai）では ESP32 に接続できないので手入力
   resolve(type) {
-    const https = location.protocol !== 'http:';   // https（claude.ai）・file:// では ESP32 に接続できない
+    const https = NO_DEVICE;   // https（claude.ai）・file://・見る用ページでは ESP32 に接続できない
     if (type === 'sim') return 'sim';
     if (type === 'esp32') return https ? 'manual' : 'esp32';
     if (type === 'manual') return 'manual';
@@ -2170,7 +2207,7 @@ function renderHome() {
   renderSys();
   const chip = $('#modeChip');
   const sid = curSourceId(), host = S.device && (S.device.host || 'roast.local');
-  const conn = sid === 'sim' ? 'シミュレーター' : S.device ? `ESP32 ${host}` : '手入力';
+  const conn = VIEWER ? '見る用ページ' : sid === 'sim' ? 'シミュレーター' : S.device ? `ESP32 ${host}` : '手入力';
   chip.textContent = !S.loaded ? '読み込み中' : conn + '・' + (Store.mode === 'cloud' ? (S.loadFrom === 'cache' ? 'オフライン表示' : 'claude.ai に保存') : 'この端末に保存');
   const rb = $('#resumeBox');
   if (S.draft) {
@@ -2183,7 +2220,18 @@ function renderHome() {
   } else rb.innerHTML = '';
   // お知らせ: 容量（4MB 超）、IP アドレスでのアクセス（記録がアドレスごとに別になる）
   const notes = [];
-  if (storageBytes() > 4000000) notes.push(`<div class="banner"><div><b>保存の容量がいっぱいに近づいています</b><div class="small">この端末の保存は約 5MB までです。「全データを書き出す」で書き出してください。</div></div><button class="btn primary" data-action="go" data-to="settings">書き出しへ</button></div>`);
+  if (VIEWER) {
+    const lb = lastBackup();
+    if (S.recv === 'noopener') notes.push(`<div class="banner" id="recvNote" role="alert"><div class="small">送り元のページとつながっていません。機器のページの設定で『見る用ページへ送る』を押してください</div></div>`);
+    else if (S.recv === 'wait') notes.push(`<div class="banner" id="recvNote"><div class="small"><b>受け取りを待っています</b>${isIOS() ? '。機器のページのタブにいったん戻ってください' : '…'}</div></div>`);
+    notes.push(`<div class="banner" id="viewerNote"><div><b>これは記録を見るためのページです。</b><div class="small">機器の電源が切れていても開けます。焙煎は機器のページ（http://roast.local）でしてください。${lb ? `最後に受け取ったのは ${daysAgo(lb.at)} 日前です` : 'まだ受け取っていません'}。</div><div class="small">ここで書いた記録は、機器のページには戻りません。</div></div></div>`);
+    if (navigator.standalone && isIOS()) notes.push(`<div class="banner" id="viewerIosNote" role="alert"><div class="small">ホーム画面のアイコンから開いています。iPhone ではここに記録は届きません。Safari で開いてください</div></div>`);
+    else if (isIOS()) notes.push(`<div class="banner" id="viewerIosNote"><div class="small">iPhone では、このページを Safari のブックマークに入れて使ってください。ホーム画面のアイコンから開くと、送った記録が届きません</div></div>`);
+    else if (/Android/.test(navigator.userAgent)) notes.push(`<div class="banner" id="viewerAndroidNote"><div class="small">ホーム画面に追加すると、すぐ開けます（Chrome のメニュー →『ホーム画面に追加』）</div></div>`);
+  }
+  const due = backupDue();
+  if (due) notes.push(`<div class="banner" id="backupNote"><div><b>${due.days == null ? 'まだ一度も控えていません' : `最後に控えてから ${due.days} 日たちました`}</b><div class="small">スマホの記録は消えることがあります。ファイルに書き出すか、見る用ページへ送ってください</div></div><div class="row"><button class="btn primary" data-action="backup-export">書き出す</button>${NO_DEVICE ? '' : '<button class="btn ghost" data-action="send-viewer">見る用ページへ送る</button>'}<button class="btn ghost" data-action="backup-snooze">あとで</button></div></div>`);
+  if (storageBytes() > CAP_WARN) notes.push(`<div class="banner" id="capNote"><div><b>保存の場所が残り少なくなっています（約 ${storagePct()}%）</b><div class="small">古い記録をファイルに書き出しておくと安心です。</div></div><button class="btn primary" data-action="backup-export">書き出す</button></div>`);
   if (Store.mode === 'cloud' && S.loadFrom === 'cloud') { const n = legacyList().length; if (n) notes.push(`<div class="banner" id="legacyNote"><div><b>前の版で送れなかった変更が ${n} 件あります</b><div class="small">自動では送っていません。内容を見て、送るか捨てるかを選んでください。</div></div><div class="row"><button class="btn ghost" data-action="legacy-view">内容を見る</button><button class="btn primary" data-action="legacy-send">送る</button><button class="btn ghost" data-action="legacy-discard">捨てる</button></div></div>`); }
   if (S.migrateNotice) notes.push(`<div class="banner" id="migrateNote"><div><b>新しい版になりました</b><div class="small">念のため、全データを書き出しておくことをおすすめします。いまの記録はそのまま読めます。</div></div><div class="row"><button class="btn primary" data-action="migrate-export">書き出す</button><button class="btn ghost" data-action="migrate-dismiss">閉じる</button></div></div>`);
   if (/^\d+\.\d+\.\d+\.\d+/.test(location.hostname) && !ls.get('roastlog.ipNote')) notes.push(`<div class="banner"><div class="small">アドレスが違うと記録は別々に保存されます。普段は http://roast.local を使ってください。</div><button class="btn ghost" data-action="dismiss-ip">わかった</button></div>`);
@@ -2266,7 +2314,7 @@ async function startSetup() {
     beanName = $('#suBeanName').value.trim();
     if (!beanName) { toast('豆の名前を入力してください'); $('#suBeanName').focus(); return; }
     origin = $('#suOrigin').value.trim(); process = $('#suProcess').value.trim();
-    const bean = { id: uid('b'), name: beanName, origin, process, shop: '', memo: '', createdAt: Date.now() };
+    const bean = { id: uid('b'), name: beanName, origin, process, shop: '', memo: '', createdAt: Date.now(), updatedAt: Date.now() };
     S.beans.push(bean); Store.put('beans', bean.id, bean); beanId = bean.id;
   } else {
     const b = S.beans.find(x => x.id === beanId); beanName = b?.name || ''; origin = b?.origin || ''; process = b?.process || '';
@@ -3008,7 +3056,7 @@ async function deleteRoast() {
   S.roasts = S.roasts.filter(x => x.id !== r.id);
   const changed = RoastCore.refsPurge(S.beans, r.id);   // どの豆のベストにも残さない
   await Store.remove('roasts', r.id);
-  for (const b of changed) await Store.put('beans', b.id, b);
+  for (const b of changed) { b.updatedAt = Date.now(); await Store.put('beans', b.id, b); }
   toast('削除しました'); show('home');
 }
 
@@ -3029,10 +3077,10 @@ async function saveBean() {
   if (!canSave()) return;
   let b = S.beans.find(x => x.id === S.editBeanId);
   if (!b) { b = { id: uid('b'), createdAt: Date.now() }; S.beans.push(b); }
-  Object.assign(b, { name, origin: $('#bOrigin').value.trim(), process: $('#bProcess').value.trim(), shop: $('#bShop').value.trim(), memo: $('#bMemo').value.trim() });
+  Object.assign(b, { updatedAt: Date.now(), name, origin: $('#bOrigin').value.trim(), process: $('#bProcess').value.trim(), shop: $('#bShop').value.trim(), memo: $('#bMemo').value.trim() });
   // keep roast records' names in sync
   let ok = true;
-  for (const r of S.roasts.filter(r => r.beanId === b.id && r.beanName !== b.name)) { r.beanName = b.name; if (!await Store.put('roasts', r.id, r)) ok = false; }
+  for (const r of S.roasts.filter(r => r.beanId === b.id && r.beanName !== b.name)) { r.beanName = b.name; r.updatedAt = Date.now(); if (!await Store.put('roasts', r.id, r)) ok = false; }
   if (!await Store.put('beans', b.id, b)) ok = false;
   if (ok) { toast('豆を保存しました'); fillBeanForm(null); } else savedToast(false);
   renderBeans();
@@ -3055,7 +3103,7 @@ function syncSource() {
   const sid = curSourceId(); if (sid === 'manual') Sources.stop(); else Sources.use(sid);
 }
 function renderSettings() {
-  const st = settings(), https = location.protocol !== 'http:';
+  const st = settings(), https = NO_DEVICE;
   $('#sFire').value = st.fireLabels.join(','); $('#sDamper').value = st.damperLabels.join(','); $('#sRpm').value = st.rpmOptions.join(',');
   $('#sFlick').value = st.flick; $('#sCrash').value = st.crash;
   settingsInterval = st.interval; segOn('#sInterval', settingsInterval);
@@ -3069,10 +3117,13 @@ function renderSettings() {
   $('#sShowEt').checked = !!st.showEtRor; $('#sOvRor').checked = !!st.overlayRor; $('#sFlagBeep').checked = st.flagBeep !== false; $('#sDryTemp').value = st.dryEstTemp || 150;
   $('#sHost').value = (st.conn && st.conn.host) || '';
   $('#sConnEsp').hidden = https; $('#sHttpsNote').hidden = !https; $('#sHostBox').hidden = https;
+  if (VIEWER) $('#sHttpsNote').firstElementChild.textContent = '見る用ページからは機器に接続できません。ここでは記録を見ることと手入力ができます';
+  const sb = $('#sendViewerBox'); sb.hidden = NO_DEVICE || Store.mode === 'cloud'; $('#sendViewerBtn').disabled = !!S.draft;
+  $('#sendViewerHint').textContent = S.draft ? '焙煎中は送れません。焙煎を終えてから送ってください' : '機器の電源を切っても、記録を見られるようになります';
   $('#pCh').classList.toggle('devonly', https); $('#pCal').classList.toggle('devonly', https);   // https・file:// では、機器につながらないので使えない
   $('#storageNote').textContent = Store.mode === 'cloud'
     ? '記録は claude.ai に保存されています。念のため、ときどき書き出しておくと安心です。'
-    : '記録はこの端末のブラウザにだけ保存されています。消えないよう、こまめに書き出してください。';
+    : '記録はこの端末のブラウザにだけ保存されています。消えないよう、こまめに書き出してください。' + (lsOK ? ' ' + (() => { const lb = lastBackup(); return `使っている量 約 ${storagePct()}%（記録 ${S.roasts.length} 件）・${lb ? `最後に控えたのは ${daysAgo(lb.at)} 日前` : 'まだ控えていません'}`; })() : '');
   $('#exportFallback').hidden = true;
   chDirty = false; Cal.ref = Cal.ref || 'ice'; Cal.alt = st.altitude || 0; $('#calAlt').value = Cal.alt || '';
   syncSource(); paintChannelForm(); paintCal(); paintSettingsLive();
@@ -3329,14 +3380,14 @@ function dgSpark(a) {
 }
 function renderDiag() {
   const sid = curSourceId(); if (sid !== 'manual') syncSource();
-  const nh = location.protocol !== 'http:'; document.querySelector('[data-view="diag"]').classList.toggle('devonly', nh);
+  const nh = NO_DEVICE; document.querySelector('[data-view="diag"]').classList.toggle('devonly', nh);
   $('#dgPinchSec').textContent = PINCH_SEC; $('#dgWaterSec').textContent = WATER_SEC;
   Dg.lit = [0, 0, 0]; Dg.seen = [false, false, false]; Dg.test = null; Dg.result = {};
   paintDiag();
 }
 function paintDiag() {
   if (S.view !== 'diag') return;
-  if (location.protocol !== 'http:') return;
+  if (NO_DEVICE) return;
   const src = Sources.active, chs = settings().channels, cur = LV && LV.cur, now = Date.now();
   const st = src.id === 'manual' ? 'idle' : connState();
   const conn = $('#dgConn'); conn.className = 'conn-row ' + (st === 'live' ? 'live' : st === 'down' ? 'down' : 'stale');
@@ -3427,8 +3478,8 @@ async function offerFile(filename, text) {
   try {
     artifact = !!(window.claude && window.claude.use);
     const dl = artifact ? await window.claude.use('downloads') : null;
-    if (dl) { await dl.save({ filename, data: text }); toast('ファイルを書き出しました'); return; }
-  } catch (e) { if (e && e.code === 'declined') return; }
+    if (dl) { await dl.save({ filename, data: text }); toast('ファイルを書き出しました'); return true; }
+  } catch (e) { if (e && e.code === 'declined') return false; }
   // downloads が使えない（宣言なし・拒否・失敗）ときと、claude.ai の外では Blob のダウンロードを試す
   let blobOk = false;
   try {
@@ -3438,10 +3489,11 @@ async function offerFile(filename, text) {
     blobOk = true;
   } catch {}
   // claude.ai の中では Blob が黙って捨てられることがあるので、必ずテキストの代替も出す（外では Blob が成功すれば出さない）
-  if (blobOk && !artifact) { toast('ファイルを書き出しました'); return; }
+  if (blobOk && !artifact) { toast('ファイルを書き出しました'); return true; }
   if (S.view !== 'settings') show('settings');
   $('#exportText').value = text; $('#exportFallback').hidden = false; $('#exportText').scrollIntoView({ block: 'center' });
   toast(artifact ? 'ファイルにできないときは、下の文章をコピーして保存してください' : 'ファイルにできませんでした。下の文章をコピーして保存してください', { ms: 5000 });
+  return false;
 }
 const stamp = () => { const d = new Date(); return `${d.getFullYear()}${String(d.getMonth() + 1).padStart(2, '0')}${String(d.getDate()).padStart(2, '0')}`; };
 const csvCell = v => { const s = String(v ?? ''); return /[",\n]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s; };
@@ -3472,34 +3524,148 @@ function csvAll() {
   });
   return csv(rows);
 }
-const exportAll = () => offerFile(`焙煎記録バックアップ_${stamp()}.json`, JSON.stringify({ app: 'roastlog', version: 2, exportedAt: new Date().toISOString(), roasts: S.roasts, beans: S.beans, settings: S.settings }, null, 1));
+const exportAll = async () => {
+  const ok = await offerFile(`焙煎記録バックアップ_${stamp()}.json`, JSON.stringify({ app: 'roastlog', version: 2, exportedAt: new Date().toISOString(), roasts: S.roasts, beans: S.beans, settings: S.settings }, null, 1));
+  if (ok && Store.mode !== 'cloud') { markBackup('file'); if (S.view === 'home') renderHome(); }   // 控えのすすめ用に、書き出した時刻を覚える（claude.ai 版では何もしない）
+};
+// 取り込む記録の検査（形式・正規化・v1 の points の作り直し・claude.ai の大きさ）。戻り値 {good, bad}（bad は理由の文字列）
+function prepImport(roasts) {
+  const good = [], bad = [];
+  (roasts || []).forEach(r => {
+    const v = RoastCore.validate(r);
+    if (!v.ok) { bad.push(v.errors[0]); return; }
+    try { RoastCore.normalizeRecord(r); } catch { bad.push('正規化できません'); return; }
+    if (r.schema === 2 && r.series) r.points = RoastCore.toV1Points(RoastCore.normalizeRecord(r)); // v1 アプリ用の points は常に series から作り直す
+    fitCloud(r);
+    if (!cloudFits(r)) { bad.push('大きすぎて claude.ai に保存できません'); return; }
+    good.push(r);
+  });
+  return { good, bad };
+}
+// 記録・豆・設定を、いまある記録に足す（消さない。同じ記録は新しい方を残す）。roasts は prepImport を通したもの。
+// 書き込みは1回: メモリでマージ → local は writeCache 1回（失敗したら元に戻す）、cloud は変わった分だけ put。戻り値は件数。失敗は null
+async function applyIncoming({ roasts, beans, settings: inSet }) {
+  const bs = (beans || []).filter(b => b && typeof b === 'object').map(b => b.refs !== undefined ? { ...b, refs: RoastCore.refsClean(b.refs) } : b);
+  const rm = RoastCore.mergeRecords(S.roasts, roasts), bm = RoastCore.mergeRecords(S.beans, bs);
+  const hadSet = !!(S.hadSettings || (ls.get(CACHE_KEY) || {}).settings);
+  const prev = { roasts: S.roasts, beans: S.beans, settings: S.settings };
+  const setIn = !!inSet && !hadSet;
+  S.roasts = rm.list; S.beans = bm.list; if (setIn) S.settings = mergeSettings(inSet);
+  const n = { added: rm.added.length, updated: rm.updated.length, same: rm.same.length, conflicts: rm.conflicts.length, skipped: rm.skipped.length, beansAdded: bm.added.length, beansUpdated: bm.updated.length, failed: 0 };
+  const changed = n.added + n.updated + n.beansAdded + n.beansUpdated > 0 || setIn;
+  if (Store.mode !== 'cloud') {
+    if (changed && !Store.writeCache() && lsOK) { S.roasts = prev.roasts; S.beans = prev.beans; S.settings = prev.settings; quotaToast(); return null; }   // 端末に書けなかったら元に戻す（端末が使えない sandbox では、メモリだけに残す）
+  } else {
+    if (Store.readOnly()) { S.roasts = prev.roasts; S.beans = prev.beans; S.settings = prev.settings; noloadToast(); return null; }
+    for (const id of [...rm.added, ...rm.updated]) { const r = S.roasts.find(x => x.id === id); if (r && !await Store.put('roasts', id, r)) n.failed++; }
+    for (const id of [...bm.added, ...bm.updated]) { const b = S.beans.find(x => x.id === id); if (b && !await Store.put('beans', id, b)) n.failed++; }
+    if (setIn && !await Store.put('config', 'app', S.settings)) n.failed++;
+  }
+  if (changed) S.hadSettings = true;
+  return n;
+}
 async function importJson(file) {
   if (!canSave()) return;
   try {
     const data = JSON.parse(await file.text());
     if (!data || !Array.isArray(data.roasts)) throw 0;
     if (data.version != null && data.version !== 1 && data.version !== 2) { toast(`このバックアップは新しい形式（version ${data.version}）のため読み込めません。アプリを新しくしてください`); return; }
-    const good = [], bad = [];
-    data.roasts.forEach(r => {
-      const v = RoastCore.validate(r);
-      if (!v.ok) { bad.push(v.errors[0]); return; }
-      try { RoastCore.normalizeRecord(r); } catch { bad.push('正規化できません'); return; }
-      if (r.schema === 2 && r.series) r.points = RoastCore.toV1Points(RoastCore.normalizeRecord(r)); // v1 アプリ用の points は常に series から作り直す
-      fitCloud(r);
-      if (!cloudFits(r)) { bad.push('大きすぎて claude.ai に保存できません'); return; }
-      good.push(r);
-    });
-    const ok = await confirmSheet(`焙煎 ${good.length} 件・豆 ${(data.beans || []).length} 件を読み込みます。同じ記録は上書きされます。${bad.length ? `形式が正しくない記録 ${bad.length} 件は読み込みません。` : ''}`, '読み込む');
+    const { good, bad } = prepImport(data.roasts);
+    const ok = await confirmSheet(`焙煎 ${good.length} 件・豆 ${(data.beans || []).length} 件を読み込みます。ここにある記録は消えません（同じ記録は新しい方を残します）。${bad.length ? `形式が正しくない記録 ${bad.length} 件は読み込みません。` : ''}`, '読み込む');
     if (!ok) return;
-    let failed = 0;
-    for (const r of good) { S.roasts = S.roasts.filter(x => x.id !== r.id); S.roasts.push(r); if (!await Store.put('roasts', r.id, r)) failed++; }
-    for (const b of data.beans || []) { if (!b.id) continue; if (b.refs !== undefined) b.refs = RoastCore.refsClean(b.refs); S.beans = S.beans.filter(x => x.id !== b.id); S.beans.push(b); await Store.put('beans', b.id, b); }
-    if (data.settings) { S.settings = mergeSettings(data.settings); await Store.put('config', 'app', S.settings); }
-    if (failed) { savedToast(false); return; }
+    const n = await applyIncoming({ roasts: good, beans: data.beans, settings: data.settings });
+    if (!n) return;
+    if (n.failed) { savedToast(false); return; }
+    refreshAfterImport();
     const tooBig = bad.filter(x => /大きすぎ/.test(x)).length;
+    const keep = n.conflicts ? `（同じ時刻で中身が違う ${n.conflicts} 件は、いまの記録を残しました）` : '';
     if (tooBig) toast(`${tooBig} 件は大きすぎて claude.ai に保存できないため読み込みませんでした。${good.length} 件を読み込みました`, { err: true, ms: 7000 });
-    else toast(bad.length ? `${good.length} 件を読み込みました（${bad.length} 件は形式が正しくないため除きました）` : '読み込みました');
+    else toast((bad.length ? `${good.length} 件を読み込みました（${bad.length} 件は形式が正しくないため除きました）` : '読み込みました') + keep);
   } catch { toast('このファイルは読み込めませんでした。書き出したバックアップ（.json）を選んでください'); }
+}
+const refreshAfterImport = () => { if (S.view === 'home') renderHome(); else if (S.view === 'beans') renderBeans(); else if (S.view === 'settings') renderSettings(); };
+
+/* ---------- 控えの記録・容量（V7・V8）---------- */
+const isIOS = () => /iP(hone|ad|od)/.test(navigator.userAgent) || (/Macintosh/.test(navigator.userAgent) && navigator.maxTouchPoints > 1);
+const DAY = 86400000, CAP_CHARS = 2500000, CAP_WARN = 2000000;
+const lastBackup = () => { const b = ls.get(BACKUP_KEY); return b && Number.isFinite(+b.at) ? b : null; };
+function markBackup(kind) { ls.set(BACKUP_KEY, { at: Date.now(), kind }); }
+const daysAgo = at => Math.max(0, Math.floor((Date.now() - at) / DAY));
+const storagePct = () => Math.min(100, Math.round(storageBytes() / CAP_CHARS * 100));
+// 控えのすすめを出すか（V8）。機器版（local 保存）で、焙煎中でなく、30日以上たった（または一度も無く記録3件以上）、「あとで」中でない
+function backupDue() {
+  if (VIEWER || Store.mode === 'cloud' || !lsOK || S.draft || !S.loaded) return null;
+  const sn = ls.get(SNOOZE_KEY); if (sn && Date.now() < +sn) return null;
+  const lb = lastBackup();
+  if (lb) return Date.now() - lb.at >= 30 * DAY ? { days: daysAgo(lb.at) } : null;
+  return S.roasts.length >= 3 ? { days: null } : null;
+}
+
+/* ---------- 見る用ページへ送る（機器版・V3）---------- */
+let sending = null;   // 送り中の状態 {win, nonce, h, t}
+function sendEnd() { if (!sending) return; window.removeEventListener('message', sending.h); clearTimeout(sending.t); sending = null; }
+function sendFail() { sendEnd(); toast('送れませんでした。新しいタブが開かなかったか、見る用ページが読み込めませんでした。『全データを書き出す』でファイルにして送れます', { err: true, ms: 8000 }); const b = $('#sendViewerBtn'); if (b) b.disabled = !!S.draft; }
+function sendToViewer() {
+  if (NO_DEVICE || Store.mode === 'cloud') return;
+  if (S.draft) { toast('焙煎中は送れません。焙煎を終えてから送ってください'); return; }
+  if (sending) sendEnd();
+  const nonce = uid('n') + Math.random().toString(36).slice(2, 10);
+  let win = null;
+  try { win = window.open(VIEWER_URL + '#recv=' + nonce, '_blank'); } catch { win = null; }   // クリックの中で同期的に開く（noopener は付けない。opener が要る）
+  if (!win) { sendFail(); return; }
+  const st = sending = { win, nonce, sent: false, t: 0, h: null };
+  st.h = e => {
+    const d = e.data; if (!d || typeof d !== 'object' || d.nonce !== nonce || e.source !== win || e.origin !== VIEWER_ORIGIN) return;
+    if (d.type === 'roastlog-ready' && !st.sent) {
+      st.sent = true; clearTimeout(st.t);
+      toast('見る用ページに送っています…');
+      try { win.postMessage({ type: 'roastlog-sync', v: 1, nonce, roasts: S.roasts, beans: S.beans, settings: S.settings }, VIEWER_ORIGIN); } catch { sendFail(); return; }
+      st.t = setTimeout(sendEnd, 180000);   // 見る用ページで確かめている間は待つ。3分で見切る
+    } else if (d.type === 'roastlog-done' && st.sent) {
+      const n = S.roasts.length; sendEnd();
+      if (d.ok === false) return;   // 見る用ページで「やめる」
+      markBackup('viewer'); toast(`見る用ページに ${n} 件送りました`); if (S.view === 'home') renderHome(); else if (S.view === 'settings') renderSettings();
+    }
+  };
+  window.addEventListener('message', st.h);
+  st.t = setTimeout(() => { if (sending === st && !st.sent) sendFail(); }, 15000);
+}
+
+/* ---------- 見る用ページで受け取る（V3）---------- */
+const recvNonceUsed = new Set();
+function viewerBoot() {
+  if (!VIEWER) return;
+  try { if (navigator.serviceWorker) navigator.serviceWorker.register('sw.js', { scope: './' }).catch(() => {}); } catch {}
+  const add = (tag, attrs) => { const el = document.createElement(tag); Object.entries(attrs).forEach(([k, v]) => el.setAttribute(k, v)); document.head.appendChild(el); };
+  add('link', { rel: 'manifest', href: 'manifest.webmanifest' }); add('link', { rel: 'apple-touch-icon', href: 'icon-192.png' });
+  if (!document.querySelector('meta[name="theme-color"]')) add('meta', { name: 'theme-color', content: '#C2410C' });
+  const m = /^#recv=([A-Za-z0-9_-]{8,80})$/.exec(location.hash); if (!m) return;
+  const nonce = m[1];
+  try { history.replaceState(null, '', location.pathname + location.search); } catch {}   // #recv を消す（再読み込みで二重に待たない）
+  const op = window.opener;
+  if (!op) { S.recv = 'noopener'; return; }
+  S.recv = 'wait';
+  window.addEventListener('message', async e => {
+    const d = e.data;
+    if (!d || typeof d !== 'object' || d.type !== 'roastlog-sync' || d.nonce !== nonce || e.source !== op || !RoastCore.senderOriginOk(e.origin)) return;
+    if (recvNonceUsed.has(nonce)) return; recvNonceUsed.add(nonce);
+    S.recv = null; if (S.view === 'home') renderHome();
+    const reply = o => { try { e.source.postMessage({ type: 'roastlog-done', nonce, ...o }, e.origin); } catch {} };
+    if (!Array.isArray(d.roasts) || d.v !== 1) { toast('受け取れませんでした。送り元のページを新しくしてください', { err: true }); reply({ ok: false }); return; }
+    const { good, bad } = prepImport(d.roasts), nb = Array.isArray(d.beans) ? d.beans.length : 0;
+    let host = e.origin; try { host = new URL(e.origin).hostname; } catch {}
+    const ok = await confirmSheet(`${host} から 焙煎 ${good.length} 件・豆 ${nb} 件を受け取ります。ここにある記録は消えません（同じ記録は新しい方を残します）${bad.length ? `。形式が正しくない ${bad.length} 件は受け取りません` : ''}`, '受け取る', false, 'やめる', 'recvSheet');
+    if (!ok) { reply({ ok: false }); return; }
+    const n = await applyIncoming({ roasts: good, beans: d.beans, settings: d.settings });
+    if (!n || n.failed) { toast('受け取れませんでした。この端末の保存場所がいっぱいかもしれません', { err: true, ms: 6000 }); reply({ ok: false }); return; }
+    markBackup('viewer');
+    const total = n.added + n.updated;
+    toast(`${total} 件受け取りました（新しく ${n.added} 件・更新 ${n.updated} 件）` + (n.conflicts ? `。同じ時刻で中身が違う ${n.conflicts} 件は、ここにある記録を残しました` : ''), { ms: 5000 });
+    reply({ ok: true, n: total, added: n.added, updated: n.updated });
+    try { navigator.storage && navigator.storage.persist && navigator.storage.persist(); } catch {}
+    refreshAfterImport();
+  });
+  try { op.postMessage({ type: 'roastlog-ready', nonce }, '*'); } catch { S.recv = 'noopener'; }   // ready は nonce だけなので宛先は '*'
 }
 
 /* ---------- ベストの登録・管理・見比べ・準備画面の「重ねる記録」（A6）---------- */
@@ -3531,12 +3697,12 @@ function bestSheet(r, bean, refs) {
 async function saveRefs(bean, refs, msg) {
   if (!canSave()) return false;
   const had = Object.prototype.hasOwnProperty.call(bean, 'refs'), prev = bean.refs;
-  bean.refs = refs;
+  const prevAt = bean.updatedAt; bean.updatedAt = Date.now(); bean.refs = refs;
   let ok = false; try { ok = await Store.put('beans', bean.id, bean); } catch { ok = false; }
   // どこにも保存できなかったとき（読み込めていない・端末にも書けない）は、画面の豆も元に戻す。
   // 通信だけ失敗したときは端末に保存して送信待ちに積んであるので、そのまま（戻すと送信待ちの中身とずれる）
   const lost = !ok && (Store.lastErr === 'noload' || Store.lastErr === 'nowhere' || (Store.lastErr === 'quota' && Store.mode !== 'cloud'));
-  if (lost) { if (had) bean.refs = prev; else delete bean.refs; }
+  if (lost) { if (had) bean.refs = prev; else delete bean.refs; if (prevAt === undefined) delete bean.updatedAt; else bean.updatedAt = prevAt; }
   savedToast(ok, msg); return ok;
 }
 async function bestAdd() {
@@ -3665,7 +3831,7 @@ document.addEventListener('click', async e => {
     if (key === 'type' && settings().autoDropHint == null) $('#sDropHint').checked = v !== 'tenami';   // 排出の案内は、手網では初期オフ
     if (key === 'type') { sv.profile = v; segOn('#sSimProfile', v); sv.rorAuto = v === 'tenami' ? 60 : 30; segOn('#sRorAuto', sv.rorAuto); } // 種類に合わせて既定の窓・シミュレーターの焙煎機も切り替える
     if (key === 'conn') $('#sSimBox').hidden = v !== 'sim';
-    if (key === 'conn') { $('#sHostBox').hidden = location.protocol !== 'http:'; }
+    if (key === 'conn') { $('#sHostBox').hidden = NO_DEVICE; }
     return;
   }
   const segB = e.target.closest('#suInterval button, #sInterval button, #sRorWindow button');
@@ -3694,7 +3860,9 @@ document.addEventListener('click', async e => {
   else if (act === 'delete-roast') deleteRoast();
   else if (act === 'csv-one') { const r = curRoast(); if (r) offerFile(`焙煎_${(r.beanName || 'roast').replace(/[\\/:*?"<>|\s]/g, '_')}_${fmtDate(r.startedAt).split(' ')[0].replace(/\//g, '')}.csv`, csvOne(r)); }
   else if (act === 'csv-all') offerFile(`焙煎一覧_${stamp()}.csv`, csvAll());
-  else if (act === 'export-json') exportAll();
+  else if (act === 'export-json' || act === 'backup-export') exportAll();
+  else if (act === 'send-viewer') sendToViewer();
+  else if (act === 'backup-snooze') { ls.set(SNOOZE_KEY, Date.now() + 7 * DAY); renderHome(); }
   else if (act === 'copy-export') { const ta = $('#exportText'); try { await navigator.clipboard.writeText(ta.value); toast('コピーしました'); } catch { ta.select(); toast('選択しました。長押しでコピーしてください'); } }
   else if (act === 'best-add') bestAdd();
   else if (act === 'best-rename') bestRename(a.dataset.bean, a.dataset.id);
@@ -3777,6 +3945,8 @@ window.__roastlog = { S, Store, ovList, Sources, onSample, updateGauges, drawLiv
     S.migrateNotice = true; ls.set('roastlog.v2notice', 1);
     Promise.resolve().then(() => Store.db.doc('config/notice').set({ v2: true, at: Date.now() })).catch(() => {});
   }
+  S.hadSettings = !!data.settings;
+  viewerBoot();
   if (S.view === 'home') renderHome();
   if (data.from === 'cache') toast('通信できないため、前回の記録を表示しています');
   Store.flush();

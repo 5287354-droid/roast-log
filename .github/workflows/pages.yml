@@ -1,6 +1,6 @@
 name: pages
 # main に入ったら、ファームを作り直して「ブラウザから書き込むページ」と組み立てガイドを GitHub Pages に公開する。
-# 公開先: https://<ユーザー名>.github.io/roast-log/ （書き込みページは /flash/、ガイドは /guide.html）
+# 公開先: https://<ユーザー名>.github.io/roast-log/ （書き込みページは /flash/、ガイドは /guide.html、記録を見るページは /app/）
 on:
   push:
     branches: [main]
@@ -44,10 +44,16 @@ jobs:
           mkdir -p _site/flash
           cp -r docs/flash/. _site/flash/
           cp docs/GUIDE.html _site/guide.html
+          # 見る用ページ（/app/）: app/index.html そのものと、docs/viewer/ の sw.js・manifest・アイコン
+          mkdir -p _site/app
+          cp app/index.html _site/app/
+          cp docs/viewer/* _site/app/
+          sed -i "s/__BUILD__/${GITHUB_SHA::8}/" _site/app/sw.js
+          cmp app/index.html _site/app/index.html
           cat > _site/index.html <<'HTML'
           <!doctype html><html lang="ja"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
           <title>焙煎ロガー</title><meta http-equiv="refresh" content="0; url=flash/"></head>
-          <body style="font-family:sans-serif;padding:16px"><p><a href="flash/">ブラウザから書き込むページへ</a> ・ <a href="guide.html">組み立てガイド</a></p></body></html>
+          <body style="font-family:sans-serif;padding:16px"><p><a href="flash/">ブラウザから書き込むページへ</a> ・ <a href="guide.html">組み立てガイド</a> ・ <a href="app/">記録を見るページ（app/）</a></p></body></html>
           HTML
           touch _site/.nojekyll
           find _site -maxdepth 3 | sort

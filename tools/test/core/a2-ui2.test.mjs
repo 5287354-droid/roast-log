@@ -136,9 +136,9 @@ test('G1: 容量不足で保存に失敗すると、赤いトーストで知ら�
   assert.equal(await page.locator('.toast:not(.err)').count(), 0);
   await ctx.close();
 });
-test('G1: localStorage 4MB 超でホームに書き出しの案内', async () => {
-  const { ctx, page } = await open({ init: () => localStorage.setItem('roastlog.cache', JSON.stringify({ roasts: [{ id: 'big', beanName: 'x', startedAt: 1, points: [{ t: 0, temp: 100 }], events: [], changes: [], memo: 'x'.repeat(4100000) }], beans: [], settings: null })) });
-  assert.match(await page.textContent('#noteBox'), /容量がいっぱいに近づいています/);
+test('G1: localStorage 2,000,000 字超でホームに書き出しの案内', async () => {
+  const { ctx, page } = await open({ init: () => localStorage.setItem('roastlog.cache', JSON.stringify({ roasts: [{ id: 'big', beanName: 'x', startedAt: 1, points: [{ t: 0, temp: 100 }], events: [], changes: [], memo: 'x'.repeat(2100000) }], beans: [], settings: null })) });
+  assert.match(await page.textContent('#noteBox'), /保存の場所が残り少なくなっています/);
   await ctx.close();
 });
 test('G2: 壊れた記録が 1 件あってもホームは落ちず、ほかの記録を表示する', async () => {
