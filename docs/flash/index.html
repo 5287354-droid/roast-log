@@ -66,13 +66,14 @@ a{color:var(--warn)}
 </esp-web-install-button></p>
 <ol>
   <li>「書き込む」を押すと、接続先を選ぶ窓が出ます。<b>USB JTAG/serial debug unit</b>（XIAO）や <b>CP2102 / USB Serial</b>（DevKit）を選んで「接続」。</li>
-  <li>2 回目からの書き直しでは「<b>UPDATE ROASTLOG</b>（更新）」が出ます。それを押すと、Wi-Fi の設定や補正値は<b>そのまま</b>で新しくなります。<br>
-    <small>2 回目からは <kbd>B</kbd>（BOOT）ボタンを<b>押さずに</b>挿してください。押して挿すと機器を見分けられず、「INSTALL」になります。</small></li>
-  <li>はじめての書き込みでは「INSTALL ROASTLOG（インストール）」が出ます。押すと「Erase device（全部消す）」の確認が出ます。<b>□ Erase device のチェックは付けずに</b>「NEXT」を押してください（チェックを付けると Wi-Fi の設定も消えます）。</li>
+  <li>2 回目からの書き直しでは「<b>Update RoastLog</b>（更新）」が出ます。それを押し、次の「Confirm Installation」の画面で「<b>Install</b>」を押します。Wi-Fi の設定や補正値は<b>そのまま</b>で新しくなります。<br>
+    <small>2 回目からは <kbd>B</kbd>（BOOT）ボタンを<b>押さずに</b>挿してください。押して挿すと機器を見分けられず、「Install RoastLog」になります。</small></li>
+  <li>「<b>Install RoastLog</b>」が出たとき（はじめての書き込み・機器を見分けられなかったとき）は、押すと「Erase device」の確認が出ます。<b>□ Erase device のチェックは付けずに</b>「Next」を押し、次の画面で「Install」を押してください（チェックを付けると Wi-Fi の設定も消えます）。</li>
+  <li>赤い「<b>Erase User Data</b>」だけが出て、Update も Install も出ないときは、<b>もう最新の版が入っています</b>。押さずに閉じてください（押すと Wi-Fi の設定も消えます）。</li>
   <li>1〜2 分で終わります。終わるまでケーブルを抜かないでください。</li>
   <li>終わると、そのまま次の画面（Wi-Fi の設定）が出ます。出なければ、XIAO の <kbd>R</kbd>（RESET）ボタンを押すか USB を挿し直してから、もう一度「書き込む」を押して接続してください。</li>
 </ol>
-<p class="sub">「UPDATE」か、「Erase device」のチェックを付けずに書き込めば、機器の中の Wi-Fi の設定や補正値は消えません（設定の領域には書き込みません）。Wi-Fi の設定だけを消したいときは、機器のボタンを 5 秒長押ししてください。</p>
+<p class="sub">「UPDATE」か、「Erase device」のチェックを付けずに書き込めば、機器の中の Wi-Fi の設定や補正値は消えません（設定の領域には書き込みません）。Wi-Fi を設定し直したいときは、機器のボタンを 10 秒押し、LED が速く点滅したら離してください（初期設定モード。前の Wi-Fi は消えません）。</p>
 
 <h2>4. Wi-Fi を設定する（パソコンから）</h2>
 <p>書き込みが終わった画面に、機器の名前と <b>「Wi-Fi を設定」</b> のボタンが出ます。ここから家の Wi-Fi をそのまま設定できます（Improv Serial）。</p>
@@ -99,7 +100,7 @@ a{color:var(--warn)}
     <li>「Failed to connect」 → BOOT を押したまま挿し直してから、もう一度「書き込む」。</li>
     <li>書き込んだのにアプリが出ない → もう一度書き込んでください（設定は残ります）。</li>
     <li>Wi-Fi が全然見つからない（XIAO）→ 付属の<b>外付けアンテナ（U.FL）</b>を付けましたか。付けないと Wi-Fi がほとんど届きません。取り付け方は<a href="hardware.html">組み立て手順</a>にあります。</li>
-    <li>家の Wi-Fi の設定を消してやり直したい → 機器のボタンを 5 秒長押し（機器自身の Wi-Fi で起動し直します）。</li>
+    <li>家の Wi-Fi を設定し直したい → 機器のボタンを 10 秒押し、LED が速く点滅したら離す（機器自身の Wi-Fi「RoastLog-XXXX」で設定できます。前の Wi-Fi は消えず、10 分何もしなければ戻ります）。</li>
   </ul>
 </div>
 

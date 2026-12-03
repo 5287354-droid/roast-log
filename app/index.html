@@ -2419,7 +2419,8 @@ window.addEventListener('storage', e => {
       else if (S.view === 'home') renderHome();
     }
   } else if (e.key === LEASE_KEY) { if (S.draft && S.draft.tab === TAB && !S.ro && leaseOther()) demote(); else if (!e.newValue && S.view === 'home') renderHome(); }
-  else if (e.key === CACHE_KEY && Store.mode !== 'cloud') { const c = ls.get(CACHE_KEY); if (c) { S.roasts = c.roasts || []; S.beans = c.beans || []; if (S.view === 'home') renderHome(); } }   // 別のタブで保存された記録を取り込む（上書きして消さないため）
+  else if (e.key === CACHE_KEY && Store.mode !== 'cloud') { const c = ls.get(CACHE_KEY); if (c) { S.roasts = c.roasts || []; S.beans = c.beans || []; if (c.settings) { S.settings = mergeSettings(c.settings); S.hadSettings = true; } if (S.view === 'home') renderHome(); } }   // 別のタブ（受け取り専用の入り口など）で保存された記録と設定を取り込む（古いメモリで上書きして消さないため）
+  else if (e.key === BACKUP_KEY && S.view === 'home') renderHome();   // 別のタブで受け取った・書き出した日を表示に反映する
 });
 let quotaAt = 0;
 function quotaToast() {

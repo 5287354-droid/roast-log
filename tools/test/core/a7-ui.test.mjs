@@ -442,3 +442,22 @@ test('容量の注意: あとでで30日出ない（roastlog.capSnooze）。clau
     assert.equal(await page.$('#backupNote'), null, 'window.claude があれば書き出しのすすめも出ない');
   } finally { await c2.close(); }
 });
+
+test('監察8-1: app を開いたまま recv で受け取ると、app の画面にも記録と設定が入り、app で保存しても受け取った設定が消えない', async () => {
+  const devOrigin = sim.url;
+  const devSettings = { ...settings, roasterType: 'tenami' };
+  const ctx = await mkCtx({ seeds: { [devOrigin]: { 'roastlog.cache': JSON.stringify({ roasts: deviceRoasts(), beans, settings: devSettings }) } } });
+  try {
+    const { page: app } = await openPage(ctx, vsrv.url);   // 見る用ページ（設定はまだ無い）
+    assert.equal(await app.evaluate(() => window.__roastlog.S.roasts.length), 0);
+    const { page } = await openPage(ctx, sim.url + '/');
+    await gotoSettings(page);
+    const pop = await clickSend(page);
+    await pop.waitForSelector('#recvSheet'); await pop.click('#recvSheet [data-r="1"]');
+    await waitFor(async () => (await app.evaluate(() => window.__roastlog.S.roasts.length)) === 3, 'app に記録が入る');
+    assert.equal(await app.evaluate(() => window.__roastlog.S.settings.roasterType), 'tenami', 'app に設定も入る');
+    // app で保存しても、受け取った設定が古いメモリで上書きされない
+    await app.evaluate(() => window.__roastlog.Store.writeCache());
+    assert.equal(JSON.parse(await ls(app, 'roastlog.cache')).settings.roasterType, 'tenami');
+  } finally { await ctx.close(); }
+});
