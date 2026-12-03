@@ -25,9 +25,11 @@ function startViewerServer() {
   const reqs = [];
   const srv = http.createServer((req, res) => {
     const u = new URL(req.url, 'http://x'); reqs.push(u.pathname);
-    const m = /^\/roast-log\/app\/(.*)$/.exec(u.pathname);
+    const m = /^\/roast-log\/(app|recv)\/(.*)$/.exec(u.pathname);
     if (!m) { res.writeHead(404); res.end('no'); return; }
-    const name = m[1] || 'index.html';
+    const name = m[2] || 'index.html';
+    // /recv/ には index.html だけ（docs/viewer の sw.js・manifest は置かない。本番の pages.yml と同じ）
+    if (m[1] === 'recv' && name !== 'index.html') { res.writeHead(404); res.end('no'); return; }
     const file = name === 'index.html' ? path.join(root, 'app/index.html') : path.join(root, 'docs/viewer', path.basename(name));
     if (!fs.existsSync(file) || !fs.statSync(file).isFile()) { res.writeHead(404); res.end('no'); return; }
     let body = fs.readFileSync(file);
@@ -36,7 +38,7 @@ function startViewerServer() {
   });
   return new Promise(ok => srv.listen(0, '127.0.0.1', () => {
     const port = srv.address().port;
-    ok({ port, reqs, url: `http://localhost:${port}/roast-log/app/`, origin: `http://localhost:${port}`,
+    ok({ port, reqs, url: `http://localhost:${port}/roast-log/app/`, recvUrl: `http://localhost:${port}/roast-log/recv/`, origin: `http://localhost:${port}`,
       stop: () => new Promise(r => { srv.close(() => r()); srv.closeAllConnections?.(); }) });
   }));
 }
@@ -57,12 +59,12 @@ const cacheOf = roasts => JSON.stringify({ roasts, beans, settings });
 async function mkCtx({ seeds = {}, viewport = { width: 390, height: 900 } } = {}) {
   const ctx = await browser.newContext({ viewport, acceptDownloads: true });
   await ctx.route(/fonts\.(googleapis|gstatic)\.com/, r => r.abort());
-  await ctx.addInitScript(([vurl, seeds]) => {
-    window.__RL_VIEWER_URL = vurl;
+  await ctx.addInitScript(([vurl, rurl, seeds]) => {
+    window.__RL_VIEWER_URL = vurl; window.__RL_RECV_URL = rurl;
     window.__RL_ALLOW_LOCAL_SENDER = true;   // 試験の送り元は http://127.0.0.1（本番では localhost 系は受け取らない）
     const s = seeds[location.origin];
     if (s && !localStorage.getItem('__seeded_once')) { Object.entries(s).forEach(([k, v]) => localStorage.setItem(k, v)); localStorage.setItem('__seeded_once', '1'); }
-  }, [vsrv.url, seeds]);
+  }, [vsrv.url, vsrv.recvUrl, seeds]);
   return ctx;
 }
 async function openPage(ctx, url) {
@@ -88,7 +90,7 @@ test('(a)(b)(c) 送る→確かめて受け取る→新しい方が残る／も�
   const devOrigin = sim.url, vOrigin = vs.origin;
   const dev0 = cacheOf(deviceRoasts());
   const ctx = await mkCtx({ seeds: { [devOrigin]: { 'roastlog.cache': dev0 }, [vOrigin]: { 'roastlog.cache': cacheOf(viewerRoasts()) } } });
-  await ctx.addInitScript(u => { window.__RL_VIEWER_URL = u; }, vs.url);
+  await ctx.addInitScript(([u, r]) => { window.__RL_VIEWER_URL = u; window.__RL_RECV_URL = r; }, [vs.url, vs.recvUrl]);
   try {
     const { page, errors } = await openPage(ctx, sim.url + '/');
     assert.equal(await page.evaluate(() => window.__roastlog.S.roasts.length), 3);
@@ -118,6 +120,15 @@ test('(a)(b)(c) 送る→確かめて受け取る→新しい方が残る／も�
     const bk = JSON.parse(await ls(page, 'roastlog.backup')); assert.equal(bk.kind, 'viewer'); assert.ok(Math.abs(bk.at - Date.now()) < 60000);
     assert.equal(await page.evaluate(() => window.__roastlog.S.roasts.find(r => r.id === 'x1').memo), 'device-old');
     assert.deepEqual(errors, []); assert.deepEqual(vErrors, []);
+    // 送った先は recv（ふつうのタブ）。受け取り後の案内が出る
+    assert.match(new URL(pop.url()).pathname, /^\/roast-log\/recv\/$/);
+    await pop.waitForSelector('#recvDoneNote');
+    assert.match(await pop.textContent('#recvDoneNote'), /受け取りました。/);
+    // 同じオリジンの /roast-log/app/ を開くと、受け取った記録が見える
+    const appPg = await ctx.newPage(); await appPg.goto(vs.url);
+    await appPg.waitForFunction(() => document.querySelector('#modeChip')?.textContent !== '読み込み中');
+    assert.deepEqual(await memos(appPg), ['x1:viewer-new', 'x2:device-2', 'x3:device-3'], 'app で見える');
+    await appPg.close();
 
     // (b) もう一度送る → 追加0
     const pop2 = await clickSend(page);
@@ -129,14 +140,16 @@ test('(a)(b)(c) 送る→確かめて受け取る→新しい方が残る／も�
     await pop2.close();
 
     // (c) SW が効いたら、静的サーバーを止めて再読み込み → 記録が見える
-    await waitFor(() => pop.evaluate(() => !!navigator.serviceWorker.controller), 'SW controller 取得', 15000).catch(async () => { await pop.reload(); await waitFor(() => pop.evaluate(() => !!navigator.serviceWorker.controller), 'SW controller（再読み込み後）', 15000); });
+    const pop3 = await ctx.newPage(); await pop3.goto(vs.url);   // SW は app 側で登録する（recv では登録しない）
+    await pop3.waitForFunction(() => document.querySelector('#modeChip')?.textContent !== '読み込み中');
+    await waitFor(() => pop3.evaluate(() => !!navigator.serviceWorker.controller), 'SW controller 取得', 15000).catch(async () => { await pop3.reload(); await waitFor(() => pop3.evaluate(() => !!navigator.serviceWorker.controller), 'SW controller（再読み込み後）', 15000); });
     await vs.stop();
-    await pop.reload();
-    await pop.waitForFunction(() => document.querySelector('#modeChip')?.textContent !== '読み込み中');
-    assert.match(await pop.textContent('#modeChip'), /見る用ページ/);
-    await waitFor(async () => (await pop.$$('#list .card, #list .item, #list li, #list > *')).length >= 3 || /エチオピア/.test(await pop.textContent('body')), '一覧');
-    assert.deepEqual(await memos(pop), ['x1:viewer-new', 'x2:device-2', 'x3:device-3'], 'オフラインでも記録が見える');
-    assert.equal(await pop.isVisible('#viewerNote'), true);
+    const pop4 = pop3; await pop4.reload();
+    await pop4.waitForFunction(() => document.querySelector('#modeChip')?.textContent !== '読み込み中');
+    assert.match(await pop4.textContent('#modeChip'), /見る用ページ/);
+    await waitFor(async () => (await pop4.$$('#list .card, #list .item, #list li, #list > *')).length >= 3 || /エチオピア/.test(await pop4.textContent('body')), '一覧');
+    assert.deepEqual(await memos(pop4), ['x1:viewer-new', 'x2:device-2', 'x3:device-3'], 'オフラインでも記録が見える');
+    assert.equal(await pop4.isVisible('#viewerNote'), true);
   } finally { await ctx.close(); await vs.stop().catch(() => {}); }
 });
 
@@ -180,6 +193,71 @@ test('(e) 許可されないオリジンから送られても無視する（何�
   } finally { await ctx.close(); }
 });
 
+// ============ (e2) 悪いオリジンが recv を開いても同じ ============
+test('(e2) 許可されないオリジンが recv を開いて送りつけても無視する', async () => {
+  const ctx = await mkCtx({ seeds: { [vsrv.origin]: { 'roastlog.cache': cacheOf(viewerRoasts()) } } });
+  const EVIL = 'http://evil.example/';
+  await ctx.route(EVIL + '**', route => route.fulfill({ status: 200, contentType: 'text/html', body: '<!doctype html><title>evil</title><body>evil</body>' }));
+  try {
+    const evil = await ctx.newPage(); await evil.goto(EVIL);
+    const popP = evil.waitForEvent('popup');
+    await evil.evaluate(([u, nonce, roasts]) => {
+      const w = window.open(u + '#recv=' + nonce, '_blank');
+      const send = () => { try { w.postMessage({ type: 'roastlog-sync', v: 1, nonce, roasts, beans: [], settings: null }, '*'); } catch {} };
+      let n = 0; const iv = setInterval(() => { send(); if (++n > 30) clearInterval(iv); }, 100);
+    }, [vsrv.recvUrl, 'evilnonce87654321', deviceRoasts()]);
+    const pop = await popP; await pop.waitForLoadState();
+    await pop.waitForFunction(() => document.querySelector('#modeChip')?.textContent !== '読み込み中');
+    await sleep(3500);
+    assert.equal(await pop.isVisible('#recvSheet').catch(() => false), false);
+    assert.deepEqual(await memos(pop), ['x1:viewer-new']);
+    assert.equal(await pop.$('#recvDoneNote'), null);
+  } finally { await ctx.close(); }
+});
+
+// ============ recv: SW・manifest なし／案内／standalone ============
+test('(recv) recv では SW を登録せず manifest link も無い。#recv なしで開くと案内（見る用ページを開く）。ホーム画面の案内は出ない', async () => {
+  const ctx = await mkCtx({ seeds: { [vsrv.origin]: { 'roastlog.cache': cacheOf(viewerRoasts()) } } });
+  try {
+    const { page, errors } = await openPage(ctx, vsrv.recvUrl);
+    await page.waitForSelector('#recvGuideNote');
+    assert.match(await page.textContent('#recvGuideNote'), /ここは記録を受け取るための入り口です。記録は見る用ページで見てください/);
+    const a = await page.$('#recvGuideNote a.btn.primary'); assert.ok(a);
+    assert.equal((await a.textContent()).trim(), '見る用ページを開く');
+    assert.equal(await a.getAttribute('href'), vsrv.url);
+    assert.equal(await page.$('#viewerAndroidNote'), null); assert.equal(await page.$('#viewerIosNote'), null);
+    await sleep(1000);
+    assert.equal(await page.$('link[rel="manifest"]'), null); assert.equal(await page.$('link[rel="apple-touch-icon"]'), null);
+    const regs = await page.evaluate(async () => (await navigator.serviceWorker.getRegistrations()).map(r => r.scope));
+    assert.ok(!regs.some(s => /recv/.test(s)), 'recv の SW: ' + regs.join(','));
+    assert.deepEqual(errors, []);
+  } finally { await ctx.close(); }
+});
+
+test('(recv) app では Android のホーム画面の案内が出る。アプリとして開いている（standalone）と出ない', async () => {
+  const UA = 'Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Mobile Safari/537.36';
+  const mk = async standalone => {
+    const ctx = await browser.newContext({ viewport: { width: 390, height: 900 }, userAgent: UA });
+    await ctx.route(/fonts\.(googleapis|gstatic)\.com/, r => r.abort());
+    await ctx.addInitScript(([v, r, st]) => {
+      window.__RL_VIEWER_URL = v; window.__RL_RECV_URL = r;
+      if (st) { const orig = window.matchMedia.bind(window); window.matchMedia = q => /display-mode:\s*standalone/.test(q) ? { matches: true, media: q, addEventListener() {}, removeEventListener() {}, addListener() {}, removeListener() {}, onchange: null } : orig(q); }
+    }, [vsrv.url, vsrv.recvUrl, standalone]);
+    return ctx;
+  };
+  const c1 = await mk(false);
+  try {
+    const { page } = await openPage(c1, vsrv.url);
+    await page.waitForSelector('#viewerAndroidNote');
+  } finally { await c1.close(); }
+  const c2 = await mk(true);
+  try {
+    const { page } = await openPage(c2, vsrv.url); await sleep(300);
+    assert.equal(await page.$('#viewerAndroidNote'), null, 'standalone では出さない');
+    assert.equal(await page.isVisible('#viewerNote'), true);
+  } finally { await c2.close(); }
+});
+
 // ============ (f) 焙煎中は送れない ============
 test('(f) 焙煎中（draft あり）は送るボタンが disabled で、押しても開かない', async () => {
   const ctx = await mkCtx({ seeds: { [sim.url]: { 'roastlog.cache': cacheOf(deviceRoasts()) } } });
@@ -204,7 +282,7 @@ test('(f) 焙煎中（draft あり）は送るボタンが disabled で、押し
 test('(g) 見る用ページは /api/info を要求しない', async () => {
   const vs = await startViewerServer();
   const ctx = await mkCtx({ seeds: { [vs.origin]: { 'roastlog.cache': cacheOf(viewerRoasts()) } } });
-  await ctx.addInitScript(u => { window.__RL_VIEWER_URL = u; }, vs.url);
+  await ctx.addInitScript(([u, r]) => { window.__RL_VIEWER_URL = u; window.__RL_RECV_URL = r; }, [vs.url, vs.recvUrl]);
   const seen = []; ctx.on('request', r => seen.push(r.url()));
   try {
     const { page } = await openPage(ctx, vs.url);

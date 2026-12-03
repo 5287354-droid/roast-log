@@ -40,3 +40,10 @@ test('pages.yml: app/ に index.html と docs/viewer をコピーし、cmp で�
   assert.match(y, /cp docs\/viewer\/\* _site\/app\//); assert.match(y, /cmp app\/index\.html _site\/app\/index\.html/);
   assert.match(y, /sed -i .*__BUILD__.*_site\/app\/sw\.js/);
 });
+
+test('pages.yml: recv/ に app/index.html を置き、cmp で同一を確かめる。docs/viewer は recv に置かない', () => {
+  const y = rd('.github/workflows/pages.yml');
+  assert.match(y, /mkdir -p _site\/recv/); assert.match(y, /cp app\/index\.html _site\/recv\//);
+  assert.match(y, /cmp app\/index\.html _site\/recv\/index\.html/);
+  assert.ok(!/_site\/recv\/?\s*$/m.test(y.split('\n').filter(l => /docs\/viewer/.test(l) && /_site\/recv/.test(l)).join('\n')) && !y.split('\n').some(l => /docs\/viewer/.test(l) && /_site\/recv/.test(l)), 'docs/viewer を recv に置いている');
+});

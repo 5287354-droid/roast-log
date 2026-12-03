@@ -1212,10 +1212,12 @@ const DEFAULTS = {
 const DRAFT_KEY = 'roastlog.draft';
 const CACHE_KEY = 'roastlog.cache';
 // 見る用ページ（Pages の /roast-log/app/）か。claude.ai（window.claude あり）では常に false。機器につながらない判定は NO_DEVICE
-const VIEWER = !(window.claude) && /\/roast-log\/app\//.test(location.pathname) && (location.protocol === 'https:' || /^(localhost|127\.0\.0\.1)$/.test(location.hostname));
+const VIEWER = !(window.claude) && /\/roast-log\/(app|recv)\//.test(location.pathname) && (location.protocol === 'https:' || /^(localhost|127\.0\.0\.1)$/.test(location.hostname));
+const RECV = VIEWER && /\/roast-log\/recv\//.test(location.pathname);   // 受け取り専用の入り口（SW・manifest なし。ふつうのタブで開く）
 const NO_DEVICE = location.protocol !== 'http:' || VIEWER;   // https（claude.ai）・file://・見る用ページでは ESP32 に接続できない
 const VIEWER_URL = window.__RL_VIEWER_URL || 'https://5287354-droid.github.io/roast-log/app/';   // 試験は addInitScript で差し替える
 const VIEWER_ORIGIN = (() => { try { return new URL(VIEWER_URL).origin; } catch { return 'https://5287354-droid.github.io'; } })();
+const RECV_URL = window.__RL_RECV_URL || (() => { try { return new URL('../recv/', VIEWER_URL).href; } catch { return 'https://5287354-droid.github.io/roast-log/recv/'; } })();   // 送る先（ホーム画面のアプリに取られない）
 const BACKUP_KEY = 'roastlog.backup';            // 最後の書き出し・送信 {at, kind:'file'|'viewer'}（見る用ページでは最後に受け取った時刻）
 const SNOOZE_KEY = 'roastlog.backupSnooze';      // 書き出しのすすめを「あとで」にした期限（ミリ秒）
 const PENDING_KEY = 'roastlog.pending';          // 送信待ち。この版が積むものには v:2 の印が付く（印の無いものは前の版 v1 が残したもの）
@@ -2226,13 +2228,18 @@ function renderHome() {
   const notes = [];
   if (VIEWER) {
     const lb = lastBackup();
+    const viewBtn = `<a class="btn primary" id="viewerOpenBtn" href="${esc(VIEWER_URL)}">見る用ページを開く</a>`;
+    if (RECV && S.recv === 'done') notes.push(`<div class="banner" id="recvDoneNote" role="status"><div><b>受け取りました。</b><div class="small">ホーム画面の『焙煎記録』アイコン（または見る用ページ）から見られます。このタブは閉じてかまいません</div></div><div class="row">${viewBtn}</div></div>`);
+    else if (RECV && !S.recv) notes.push(`<div class="banner" id="recvGuideNote"><div><b>ここは記録を受け取るための入り口です。</b><div class="small">記録は見る用ページで見てください</div></div><div class="row">${viewBtn}</div></div>`);
     if (S.recv === 'noopener') notes.push(`<div class="banner" id="recvNote" role="alert"><div class="small">送り元のページとつながっていません。機器のページの設定で『見る用ページへ送る』を押してください</div></div>`);
     else if (S.recv === 'timeout') notes.push(`<div class="banner" id="recvNote" role="alert"><div class="small">受け取れませんでした。もう一度、機器のページで『見る用ページへ送る』を押してください</div></div>`);
     else if (S.recv === 'wait') notes.push(`<div class="banner" id="recvNote"><div class="small"><b>受け取りを待っています</b>${isIOS() ? '。機器のページのタブにいったん戻ってください' : '…'}</div></div>`);
-    notes.push(`<div class="banner" id="viewerNote"><div><b>これは記録を見るためのページです。</b><div class="small">機器の電源が切れていても開けます。焙煎は機器のページ（http://roast.local）でしてください。${lb ? `最後に受け取ったのは ${agoText(lb.at)}です` : 'まだ受け取っていません'}。</div><div class="small">ここで書いた記録は、機器のページには戻りません。機器のページで消した記録は、ここでは消えません。</div></div></div>`);
-    if (navigator.standalone && isIOS()) notes.push(`<div class="banner" id="viewerIosNote" role="alert"><div class="small">ホーム画面のアイコンから開いています。iPhone ではここに記録は届きません。Safari で開いてください</div></div>`);
+    if (!RECV) notes.push(`<div class="banner" id="viewerNote"><div><b>これは記録を見るためのページです。</b><div class="small">機器の電源が切れていても開けます。焙煎は機器のページ（http://roast.local）でしてください。${lb ? `最後に受け取ったのは ${agoText(lb.at)}です` : 'まだ受け取っていません'}。</div><div class="small">ここで書いた記録は、機器のページには戻りません。機器のページで消した記録は、ここでは消えません。</div></div></div>`);
+    const asApp = !!navigator.standalone || (() => { try { return window.matchMedia('(display-mode: standalone)').matches; } catch { return false; } })();
+    if (RECV) { /* 入り口ではホーム画面の案内を出さない */ }
+    else if (navigator.standalone && isIOS()) notes.push(`<div class="banner" id="viewerIosNote" role="alert"><div class="small">ホーム画面のアイコンから開いています。iPhone ではここに記録は届きません。Safari で開いてください</div></div>`);
     else if (isIOS()) notes.push(`<div class="banner" id="viewerIosNote"><div class="small">iPhone では、このページを Safari のブックマークに入れて使ってください。ホーム画面のアイコンから開くと、送った記録が届きません</div></div>`);
-    else if (/Android/.test(navigator.userAgent)) notes.push(`<div class="banner" id="viewerAndroidNote"><div class="small">ホーム画面に追加すると、すぐ開けます（Chrome のメニュー →『ホーム画面に追加』）</div></div>`);
+    else if (/Android/.test(navigator.userAgent) && !asApp) notes.push(`<div class="banner" id="viewerAndroidNote"><div class="small">ホーム画面に追加すると、すぐ開けます（Chrome のメニュー →『ホーム画面に追加』）</div></div>`);
   }
   const due = backupDue();
   if (due) notes.push(`<div class="banner" id="backupNote"><div><b>${due.days == null ? 'まだ一度も、記録をファイルに書き出したり見る用ページへ送ったりしていません' : `最後に記録を書き出して（または見る用ページへ送って）から ${due.days} 日たちました`}</b><div class="small">スマホの記録は消えることがあります。ファイルに書き出すか、見る用ページへ送ってください</div></div><div class="row"><button class="btn primary" data-action="backup-export">書き出す</button>${NO_DEVICE ? '' : '<button class="btn ghost" data-action="send-viewer">見る用ページへ送る</button>'}<button class="btn ghost" data-action="backup-snooze">あとで</button></div></div>`);
@@ -3623,11 +3630,12 @@ function sendEnd() { if (!sending) return; window.removeEventListener('message',
 function sendFail() { sendEnd(); toast('送れませんでした。新しいタブが開かなかったか、見る用ページが読み込めませんでした。『全データを書き出す』でファイルにして送れます', { err: true, ms: 8000 }); const b = $('#sendViewerBtn'); if (b) b.disabled = !!S.draft; }
 function sendToViewer() {
   if (NO_DEVICE || Store.mode === 'cloud') return;
+  try { if (new URL(RECV_URL).origin !== VIEWER_ORIGIN) { sendFail(); return; } } catch { sendFail(); return; }   // 送り先は見る用ページと同じオリジンだけ
   if (S.draft) { toast('焙煎中は送れません。焙煎を終えてから送ってください'); return; }
   if (sending) sendEnd();
   const nonce = uid('n') + Math.random().toString(36).slice(2, 10);
   let win = null;
-  try { win = window.open(VIEWER_URL + '#recv=' + nonce, '_blank'); } catch { win = null; }   // クリックの中で同期的に開く（noopener は付けない。opener が要る）
+  try { win = window.open(RECV_URL + '#recv=' + nonce, '_blank'); } catch { win = null; }   // クリックの中で同期的に開く（noopener は付けない。opener が要る）
   if (!win) { sendFail(); return; }
   const st = sending = { win, nonce, sent: false, t: 0, h: null };
   st.h = e => {
@@ -3652,9 +3660,11 @@ function sendToViewer() {
 const recvNonceUsed = new Set();
 function viewerBoot() {
   if (!VIEWER) return;
-  try { if (navigator.serviceWorker) navigator.serviceWorker.register('sw.js', { scope: './' }).catch(() => {}); } catch {}
   const add = (tag, attrs) => { const el = document.createElement(tag); Object.entries(attrs).forEach(([k, v]) => el.setAttribute(k, v)); document.head.appendChild(el); };
-  add('link', { rel: 'manifest', href: 'manifest.webmanifest' }); add('link', { rel: 'apple-touch-icon', href: 'icon-192.png' });
+  if (!RECV) {   // 受け取り専用の入り口では SW も manifest も付けない（ホーム画面のアプリにならないように）
+    try { if (navigator.serviceWorker) navigator.serviceWorker.register('sw.js', { scope: './' }).catch(() => {}); } catch {}
+    add('link', { rel: 'manifest', href: 'manifest.webmanifest' }); add('link', { rel: 'apple-touch-icon', href: 'icon-192.png' });
+  }
   if (!document.querySelector('meta[name="theme-color"]')) add('meta', { name: 'theme-color', content: '#C2410C' });
   const m = /^#recv=([A-Za-z0-9_-]{8,80})$/.exec(location.hash); if (!m) return;
   const nonce = m[1];
@@ -3667,7 +3677,7 @@ function viewerBoot() {
     const d = e.data;
     if (!d || typeof d !== 'object' || d.type !== 'roastlog-sync' || d.nonce !== nonce || e.source !== op || !RoastCore.senderOriginOk(e.origin, window.__RL_ALLOW_LOCAL_SENDER === true)) return;
     if (recvNonceUsed.has(nonce)) return; recvNonceUsed.add(nonce);
-    clearTimeout(recvTimer); S.recv = null; if (S.view === 'home') renderHome();
+    clearTimeout(recvTimer); S.recv = null; if (S.view === 'home') renderHome();   // 受け取り後の表示は下で 'done' にする
     const reply = o => { try { e.source.postMessage({ type: 'roastlog-done', nonce, ...o }, e.origin); } catch {} };
     if (!Array.isArray(d.roasts) || d.v !== 1) { toast('受け取れませんでした。送り元のページを新しくしてください', { err: true }); reply({ ok: false, reason: 'error' }); return; }
     const { good, bad } = prepImport(d.roasts), nb = Array.isArray(d.beans) ? d.beans.length : 0;
@@ -3681,6 +3691,7 @@ function viewerBoot() {
     toast(`${total} 件受け取りました（新しく ${n.added} 件・更新 ${n.updated} 件）` + (n.conflicts ? `。うまく合わせられなかった ${n.conflicts} 件は、ここにある記録をそのまま残しました` : '') + (n.setRejected ? '。設定は形が合わないため受け取りませんでした' : ''), { ms: 5000 });
     reply({ ok: true, n: total, added: n.added, updated: n.updated, conflicts: n.conflicts });
     try { navigator.storage && navigator.storage.persist && navigator.storage.persist(); } catch {}
+    if (RECV) { S.recv = 'done'; }
     refreshAfterImport();
   });
   try { op.postMessage({ type: 'roastlog-ready', nonce }, '*'); } catch { S.recv = 'noopener'; return; }
